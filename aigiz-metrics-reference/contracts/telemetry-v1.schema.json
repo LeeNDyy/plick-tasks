@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "plic.practice.telemetry.v1",
+  "type": "object",
+  "required": ["timestamp", "process", "model", "request"],
+  "properties": {
+    "timestamp": {"type": "string", "format": "date-time"},
+    "process": {"type": "object", "required": ["rssBytes", "cpuPercent"], "properties": {"rssBytes": {"type": "integer", "minimum": 0}, "cpuPercent": {"type": "number", "minimum": 0}, "treeRssBytes": {"type": "integer", "minimum": 0}, "swapBytes": {"type": "integer", "minimum": 0}, "memoryPressure": {"enum": ["unknown", "normal", "warning", "critical"]}}, "additionalProperties": false},
+    "model": {"type": "object", "required": ["id", "loaded"], "properties": {"id": {"type": "string"}, "loaded": {"type": "boolean"}, "backend": {"enum": ["unknown", "cpu", "metal", "cuda", "vulkan", "directml", "rocm", "mixed"]}, "contextTokens": {"type": "integer", "minimum": 0}}, "additionalProperties": false},
+    "request": {"type": "object", "required": ["state"], "properties": {"state": {"enum": ["idle", "queued", "running", "stopping", "completed", "failed", "cancelled"]}, "queueDepth": {"type": "integer", "minimum": 0}, "ttftMs": {"type": "integer", "minimum": 0}, "totalMs": {"type": "integer", "minimum": 0}, "tokensGenerated": {"type": "integer", "minimum": 0}, "tokensPerSecond": {"type": "number", "minimum": 0}, "toolSuccessCount": {"type": "integer", "minimum": 0}, "toolErrorCount": {"type": "integer", "minimum": 0}, "restartCount": {"type": "integer", "minimum": 0}, "hungCount": {"type": "integer", "minimum": 0}, "errorCode": {"type": "string"}}, "additionalProperties": false}
+  },
+  "additionalProperties": false
+}

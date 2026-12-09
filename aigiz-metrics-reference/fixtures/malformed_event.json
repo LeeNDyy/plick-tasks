@@ -1,0 +1,15 @@
+{
+  "timestamp": "not-a-timestamp",
+  "process": {
+    "rssBytes": -1,
+    "cpuPercent": true
+  },
+  "model": {
+    "id": "fixture-only-4B",
+    "loaded": true
+  },
+  "request": {
+    "state": "unknown-state"
+  },
+  "extraField": "fixture-only private text"
+}
