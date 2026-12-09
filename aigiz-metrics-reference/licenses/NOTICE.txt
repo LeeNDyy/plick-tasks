@@ -1,0 +1,2 @@
+No third-party source code, packages, Plic license files, model weights, or
+user data are included. The implementation uses the Python standard library.

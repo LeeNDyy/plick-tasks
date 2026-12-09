@@ -1,0 +1,6 @@
+CLI_SMOKE=PASS
+ADDRESS=http://127.0.0.1:53113/metrics
+STATUS=200
+OPENMETRICS_EOF=PASS
+TOKEN=redacted; ephemeral token was not retained
+PROCESS=stopped after scrape

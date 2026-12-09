@@ -1,0 +1,2678 @@
+diff --git a/metrics/00_START_HERE_RU.md b/metrics/00_START_HERE_RU.md
+new file mode 100644
+index 0000000..46c74b7
+--- /dev/null
++++ b/metrics/00_START_HERE_RU.md
+@@ -0,0 +1,22 @@
++# Стартовая инструкция
++
++Из корня архива распакуйте ZIP, убедитесь, что установлен Python 3.10–3.12,
++затем выполните:
++
++```powershell
++python --version
++python -m unittest discover -v
++$env:PYTHONPATH = (Join-Path (Get-Location) 'source')
++python -m plic_metrics
++```
++
++Последняя команда изолированного архива запускается из его корня, где папка
++`source/` является корневой. При запуске из code pack используйте
++`metrics\source` вместо `source`. Mock exporter напечатает loopback URL и
++случайный токен; для scrape используйте только `GET /metrics` с
++`Authorization: Bearer <token>`. Остановка — `Ctrl+C`.
++
++Для нативного прогона Plic r8 требуется отдельно установленный developer build
++и доступ оператора к локальному запуску. Не подключайте live chats или данные
++пользователя.
++
+diff --git a/metrics/01_PROBLEM_AND_BASELINE_RU.md b/metrics/01_PROBLEM_AND_BASELINE_RU.md
+new file mode 100644
+index 0000000..2e4de1b
+--- /dev/null
++++ b/metrics/01_PROBLEM_AND_BASELINE_RU.md
+@@ -0,0 +1,27 @@
++# Проблема и baseline
++
++Полный forensic report Плика содержит полезный контекст после проблемы, но не
++даёт ограниченного временного ряда RAM/CPU, модели, очереди, latency и ошибок.
++Системный exporter без фильтрации собрал бы лишние данные и не имел бы
++ограничения cardinality.
++
++Code pack SHA-256:
++`7717dcdde52178cfd3cbd874dedd22f36e1ff911729e982327d5a83f5f3cbbb0`
++
++Starter baseline выполнен до изменений:
++
++```text
++python3 -m unittest discover -v
++Ran 2 tests
++OK
++```
++
++Полный первоначальный вывод находится в `evidence/logs/baseline.txt`. Baseline
++и исходный pack зафиксированы commit `d6b79cf`; cleanup сгенерированного
++Python bytecode — `57d4e76`.
++
++Окружение: Windows 11 Pro x64, Intel Core i5-11400H (6 cores/12 threads),
++15.7 GiB RAM, Intel UHD Graphics + NVIDIA GeForce GTX 1650. Использован
++CPython 3.14.7, Git 2.56.0.windows.1 и Windows PowerShell 5.1.26100.9818.
++Текущий Python за границей поддерживаемого диапазона 3.10–3.12.
++
+diff --git a/metrics/02_ARCHITECTURE_RU.md b/metrics/02_ARCHITECTURE_RU.md
+new file mode 100644
+index 0000000..575fac0
+--- /dev/null
++++ b/metrics/02_ARCHITECTURE_RU.md
+@@ -0,0 +1,30 @@
++# Архитектура
++
++`TelemetryAggregator` строго валидирует `telemetry-v1`, преобразует модель,
++backend, request state и ошибки в enums, затем хранит только фиксированные
++gauge/counter/histogram агрегаты. `render_openmetrics` сериализует разрешённый
++catalog. `LoopbackMetricsServer` обслуживает только authenticated `GET
++/metrics` и bind-ится на `127.0.0.1`. `FailureIsolatedSink` изолирует
++исключения optional telemetry sink от producer.
++
++Обработка не хранит timestamps, raw model identifiers, error text, chat/request
++IDs или события. `timestamp` проверяется, но не влияет на временное хранение:
++это устраняет зависимость lifetime агрегатов от wall-clock jumps. Два
++fixed-bucket histogram учитывают latency только у terminal request events.
++
++Точные имена product модулей не выводились: полный исходник Плика не выдавался.
++Все реальные runtime adapter paths требуют решения ведущей сессии.
++
++## Таблица интеграции
++
++| Символ/событие лаборатории | Предполагаемая capability Плика | Нужный адаптер | Риск | Проверка после переноса |
++|---|---|---|---|---|
++| `process.rssBytes`, `cpuPercent` | Snapshot состояния процесса inference | Локальный process sampler или event adapter | Неверная идентичность процесса/дерева | Сверить с ОС на synthetic нагрузки |
++| `treeRssBytes`, `swapBytes`, `memoryPressure` | Optional platform telemetry | OS-specific sampler; может быть unavailable | Ноль вместо unknown | Отсутствующее поле даёт availability=0 и не выдаёт значение |
++| `model.id`, `loaded`, `backend`, `contextTokens` | Событие выбранной/загруженной модели | Adapter, нормализующий model class и enum backend | Raw ID может включать путь/имя | Проверить 4B/9B/other/unknown; поиск исходного ID в exposition |
++| `request.state`, `queueDepth` | Runtime request lifecycle / queue snapshot | Event adapter | Schema v1 не содержит request ID | Проверить повторные и out-of-order state snapshots |
++| `ttftMs`, `totalMs`, `tokensPerSecond` | Terminal inference timing | Completion callback adapter | Повторный terminal event удваивает sample | Сверить с единичным mock request; до request ID дубли считаются явно |
++| `toolSuccessCount`, `toolErrorCount`, `errorCode` | Tool outcome counters | Adapter с cumulative counts и enum error codes | Произвольный error text | Только exact bounded code mapping; сырой текст не экспортируется |
++| `restartCount`, `hungCount` | Runtime health counters | Lifecycle adapter | Дубли/сброс источника counter | Проверить монотонный счётчик и reset после отдельного решения |
++| `FailureIsolatedSink.submit` | Optional telemetry callback | Capability hook около producer | Exporter может повлиять на inference | Принудительно бросить исключение и подтвердить, что producer продолжает |
++
+diff --git a/metrics/03_BUILD_AND_RUN_RU.md b/metrics/03_BUILD_AND_RUN_RU.md
+new file mode 100644
+index 0000000..498d0d2
+--- /dev/null
++++ b/metrics/03_BUILD_AND_RUN_RU.md
+@@ -0,0 +1,25 @@
++# Сборка и запуск
++
++Зависимостей сверх стандартной библиотеки Python нет. Поддерживаемая среда по
++ТЗ — CPython 3.10–3.12.
++
++Из корня code pack:
++
++```powershell
++python -m unittest discover -v
++$env:PYTHONPATH = (Join-Path (Get-Location) 'metrics\source')
++python -m plic_metrics
++```
++
++Exporter слушает случайный свободный порт на `127.0.0.1`. CLI печатает
++JSON-строку с адресом и ephemeral token. Scrape:
++
++```powershell
++$headers = @{ Authorization = 'Bearer <token>' }
++Invoke-WebRequest -Uri 'http://127.0.0.1:<port>/metrics' -Headers $headers
++```
++
++Только standalone mock CLI печатает token для ручного использования. При
++интеграции parent должен передать token по приватному локальному IPC.
++Остановка mock-сервера — `Ctrl+C`.
++
+diff --git a/metrics/04_TEST_PLAN_RU.md b/metrics/04_TEST_PLAN_RU.md
+new file mode 100644
+index 0000000..c4115a5
+--- /dev/null
++++ b/metrics/04_TEST_PLAN_RU.md
+@@ -0,0 +1,24 @@
++# План тестирования
++
++| Проверка | Ожидание |
++|---|---|
++| Valid v1 event | Обновлены gauges/counters/histograms |
++| Missing fields, wrong types, negative/oversized numbers | Событие отвергнуто, ограниченная причина учтена |
++| Unknown property/enum | Событие отвергнуто, arbitrary value не попадает в output |
++| Optional platform fields отсутствуют | Метрика пропущена; availability=0, не подставляется ноль |
++| 4B/9B and loaded=false | Labels остаются enum, selected не выдаётся за loaded |
++| Clock moves backwards | Lifetime aggregation продолжает работать без timestamps retention |
++| 401/404/405 paths | Без token нет scrape, только фиксированный path и GET |
++| Bind and token | Address равен `127.0.0.1`; слабый token отвергается |
++| Throwing telemetry sink | Ошибка не уходит producer; в логе только internal error code |
++| 100,000 synthetic events | Не больше 80 series; current growth <=64 KiB, peak <=256 KiB |
++
++Запустить все проверки:
++
++```powershell
++python -m unittest discover -v
++```
++
++Реальный Plic r8, Grafana UI и Python 3.10–3.12 в текущем окружении
++недоступны; эти проверки не маркируются как PASS.
++
+diff --git a/metrics/05_RESULTS_RU.md b/metrics/05_RESULTS_RU.md
+new file mode 100644
+index 0000000..c9ef7ad
+--- /dev/null
++++ b/metrics/05_RESULTS_RU.md
+@@ -0,0 +1,14 @@
++# Результаты
++
++Полный лог: `evidence/logs/final-tests.txt`.
++
++- `python -m unittest discover -v`: **21 passed**.
++- 100,000 synthetic events: **80 series**.
++- Current memory growth: **7,220 bytes** (limit 65,536 bytes).
++- Peak memory growth: **11,493 bytes** (limit 262,144 bytes).
++- Malformed/unknown, missing optional data, clock jump, loopback/auth and
++  failure isolation and accelerated 24-hour replay covered by tests.
++- Native Plic r8 smoke test: `not_evaluated`.
++- Python 3.10–3.12 validation: `not_evaluated` (only Python 3.14.7 available).
++- Grafana import/render: `not_evaluated`.
++
+diff --git a/metrics/06_SECURITY_AND_PRIVACY_RU.md b/metrics/06_SECURITY_AND_PRIVACY_RU.md
+new file mode 100644
+index 0000000..9767a52
+--- /dev/null
++++ b/metrics/06_SECURITY_AND_PRIVACY_RU.md
+@@ -0,0 +1,16 @@
++# Безопасность и приватность
++
++См. подробную модель угроз в `THREAT_MODEL.md`. Ключевые гарантии:
++
++- bind строго на IPv4 loopback; endpoint защищён ephemeral bearer token;
++- endpoint принимает только GET `/metrics`, body ingestion через HTTP нет;
++- вход проверяется по exact shape `telemetry-v1`, с enum и размерными лимитами;
++- labels построены только из фиксированных категорий;
++- сырые model IDs/error codes, prompts, filenames, paths и request/chat IDs
++  не хранятся и не экспортируются;
++- exporter failure изолируется от inference producer;
++- никакой сети, Redis, scheduler, autostart, Plic license, user log или модели
++  в пакете нет.
++
++Синтетические fixtures не содержат пользовательских данных или секретов.
++
+diff --git a/metrics/07_LIMITATIONS_RU.md b/metrics/07_LIMITATIONS_RU.md
+new file mode 100644
+index 0000000..f706b02
+--- /dev/null
++++ b/metrics/07_LIMITATIONS_RU.md
+@@ -0,0 +1,15 @@
++# Ограничения
++
++- Реального Plic r8 и его runtime event hook в предоставленном pack нет; adapter
++  между Пликом и `TelemetryAggregator.ingest` остаётся capability-boundary.
++- Выполнен standalone mock тест, не тест production Плика.
++- Python 3.14.7 выше согласованного для задачи диапазона 3.10–3.12; rerun на
++  поддерживаемой версии нужен перед финальной приёмкой.
++- OS swap/pressure/tree RSS и GPU backend adapters не включены, поскольку
++  переносимое ядро должно работать без них.
++- v1 не содержит request ID; повторяющиеся terminal snapshots нельзя безопасно
++  дедуплицировать.
++- Токен защищает scrape от случайного локального доступа, но не от процесса
++  того же пользователя, способного прочитать parent/CLI memory или stdout.
++- Dashboard JSON создан, но импорт в Grafana UI не проверен.
++
+diff --git a/metrics/AGENT_NOTES.md b/metrics/AGENT_NOTES.md
+new file mode 100644
+index 0000000..fe70940
+--- /dev/null
++++ b/metrics/AGENT_NOTES.md
+@@ -0,0 +1,11 @@
++# Agent notes
++
++Implementation was produced with Copilot SDK assistance and reviewed against
++the supplied `telemetry-v1` schema and acceptance criteria. The code, tests,
++fixtures, output, and measured limits are included; private reasoning traces
++are not part of this handoff.
++
++The assistant did not inspect Plic source, user logs, chats, credentials, or
++model weights. All telemetry fixtures are synthetic. Python 3.14.7 was the only
++interpreter available during this run, so validation on the specified 3.10–3.12
++versions remains `not_evaluated`.
+diff --git a/metrics/INTEGRATION_RECEIPTS.md b/metrics/INTEGRATION_RECEIPTS.md
+new file mode 100644
+index 0000000..be2592e
+--- /dev/null
++++ b/metrics/INTEGRATION_RECEIPTS.md
+@@ -0,0 +1,13 @@
++# Integration receipts
++
++| Consumer or boundary | Contract checked | Receipt/status |
++|---|---|---|
++| Arseniy (`@LeeNDyy8`) | Agreed bounded schema and labels before implementation | User confirmed agreement on 2026-12-08; no consumer runtime or code was available to run |
++| Bogdan (`@Zoshibka12`) | Bounded `model_class` plus backend/context/latency/throughput fields | User confirmed agreement on 2026-12-08; no consumer runtime or code was available to run |
++| Plic r8 black-box runtime | Native process/model/request event adapter | `not_evaluated`: only the isolated code pack was provided; r8 was not present in the workspace |
++| Loopback exporter | Loopback bind, token guard, OpenMetrics output, invalid routes/methods | `pass`: covered by local unit/integration tests |
++| Standalone mock CLI | Startup, authenticated scrape, OpenMetrics EOF, shutdown | `pass`: manual local smoke test; token redacted from `evidence/logs/cli-smoke.txt` |
++| Grafana dashboard | Import and render against Grafana | `not_evaluated`: dashboard JSON syntax checked; no Grafana instance was available |
++
++No live chats, documents, user telemetry, license material, or Plic internals
++were accessed.
+diff --git a/metrics/METRIC_CATALOG.md b/metrics/METRIC_CATALOG.md
+new file mode 100644
+index 0000000..94cf45d
+--- /dev/null
++++ b/metrics/METRIC_CATALOG.md
+@@ -0,0 +1,83 @@
++# Metric catalog and budget
++
++This catalog is the bounded output contract for the accepted `telemetry-v1`
++input. The input schema is unchanged. The exporter never exports raw model
++identifiers, request/chat identifiers, tool names, error messages, prompts,
++paths, or filenames.
++
++| Metric | OpenMetrics type | Labels | Source and behavior |
++|---|---|---|---|
++| `plic_process_rss_bytes` | gauge | none | `process.rssBytes` |
++| `plic_process_cpu_percent` | gauge | none | `process.cpuPercent` |
++| `plic_process_tree_rss_bytes` | gauge | none | `process.treeRssBytes`; omitted if unavailable |
++| `plic_process_swap_bytes` | gauge | none | `process.swapBytes`; omitted if unavailable |
++| `plic_memory_pressure` | gauge | `pressure` | One-hot: `unknown`, `normal`, `warning`, `critical` |
++| `plic_model_selected` | gauge | `model_class` | One-hot: `4B`, `9B`, `other`, `unknown` |
++| `plic_model_loaded` | gauge | `model_class` | One-hot; all zero when the model is selected but not loaded |
++| `plic_model_context_tokens` | gauge | none | `model.contextTokens`; omitted if unavailable |
++| `plic_inference_backend_info` | gauge | `backend` | One-hot: `unknown`, `cpu`, `metal`, `cuda`, `vulkan`, `directml`, `rocm`, `mixed` |
++| `plic_request_state` | gauge | `request_state` | One-hot: `idle`, `queued`, `running`, `stopping`, `completed`, `failed`, `cancelled` |
++| `plic_request_queue_depth` | gauge | none | `request.queueDepth`; omitted if unavailable |
++| `plic_request_ttft_milliseconds` | histogram | fixed `le` bucket | `request.ttftMs`; terminal request events only |
++| `plic_request_total_milliseconds` | histogram | fixed `le` bucket | `request.totalMs`; terminal request events only |
++| `plic_generation_tokens_per_second` | gauge | none | `tokensPerSecond`; otherwise derived from `tokensGenerated / totalMs` when possible |
++| `plic_tool_events_total` | counter | `tool_result` | `success` or `error`, from cumulative source-counter deltas |
++| `plic_tool_errors_total` | counter | `error_class` | `timeout`, `backend_unavailable`, `tool_failed`, `cancelled`, `malformed`, `other` |
++| `plic_request_stop_total` | counter | none | Transitions into `stopping`/`cancelled`, not repeated snapshots |
++| `plic_runtime_restarts_total` | counter | none | Delta of `request.restartCount` |
++| `plic_runtime_hung_total` | counter | none | Delta of `request.hungCount` |
++| `plic_invalid_events_total` | counter | `validation_reason` | `malformed`, `unknown`, `missing_field`, `invalid_type`, `out_of_range` |
++| `plic_platform_backend_available` | gauge | none | 0 means backend unavailable/unknown |
++| `plic_platform_pressure_available` | gauge | none | 0 means pressure unavailable/unknown |
++| `plic_platform_swap_available` | gauge | none | 0 means swap unavailable, not a zero-valued measurement |
++| `plic_platform_tree_rss_available` | gauge | none | 0 means tree RSS unavailable, not a zero-valued measurement |
++
++Latency bucket upper bounds in milliseconds are fixed at `50, 100, 250, 500,
++1000, 2500, 5000, 10000, 30000, 60000`, plus `+Inf`, `_count`, and `_sum`.
++No event-controlled value becomes a label.
++Dynamic enum labels are limited to `model_class`, `backend`, `request_state`,
++`pressure`, `tool_result`, `error_class`, and `validation_reason`. Histograms use
++the fixed OpenMetrics `le` bucket label with only the numeric bounds above.
++
++## Exact series budget
++
++The maximum is **80 series**, not a target that grows with traffic:
++
++| Group | Maximum series |
++|---|---:|
++| Process, context, queue, throughput scalar gauges | 7 |
++| Memory-pressure one-hot | 4 |
++| Selected and loaded model classes | 8 |
++| Backend one-hot | 8 |
++| Request-state one-hot | 7 |
++| Platform availability gauges (no labels) | 4 |
++| Two ten-boundary histograms (`10` buckets + `+Inf` + count + sum each) | 26 |
++| Tool outcomes | 2 |
++| Tool error classes | 6 |
++| Stop, restart, hung counters | 3 |
++| Invalid-event reasons | 5 |
++| **Maximum** | **80** |
++
++Optional scalar platform measurements are omitted when absent. In particular,
++unavailable swap, pressure, tree RSS, or backend data is not exported as a
++zero measurement; availability is explicit.
++
++## Retention and aggregation
++
++The aggregator retains only the current fixed set of gauges, fixed enum states,
++fixed-size histogram arrays, and saturating counters. It stores no event list,
++timestamp history, or arbitrary label values. The ten histogram bucket counts
++per metric are cumulative. Counters and sums saturate at signed 64-bit max to
++keep their representation bounded.
++
++Input validation requires the exact v1 object shape and rejects unknown fields
++and enum values. Resource guards cap model IDs at 256 characters, error codes
++at 128 characters, numeric gauge values at `1e12`, and integer fields at signed
++64-bit max. These source values are used transiently only; model IDs and error
++text are reduced to bounded categories and never stored.
++
++The timestamp is validated but deliberately not used to age or evict data.
++Therefore wall-clock jumps cannot expand retention or change lifetime
++aggregates. Repeated terminal snapshots are each treated as measurements:
++v1 has no request identifier with which to safely deduplicate them.
++
+diff --git a/metrics/README_RU.md b/metrics/README_RU.md
+new file mode 100644
+index 0000000..c6e5ae7
+--- /dev/null
++++ b/metrics/README_RU.md
+@@ -0,0 +1,47 @@
++# Локальная observability для Плика
++
++Изолированная часть Айгиза: `metrics/`. Она реализует bounded aggregation и
++loopback-only OpenMetrics exporter на стандартной библиотеке Python. Живые
++чаты, документы и продуктивный runtime не подключаются.
++
++## Требования и проверка
++
++Поддерживаемый диапазон по заданию: Python 3.10–3.12. Зависимостей для
++установки нет. Из корня code pack выполните:
++
++```powershell
++python -m unittest discover -v
++```
++
++Проверки включают исходные starter-тесты и 100 000 synthetic telemetry-v1
++событий. Стресс-тест печатает измеренное увеличение текущей/пиковый памяти и
++проверяет лимиты 64 KiB / 256 KiB и предел 80 series.
++
++## Локальный mock exporter
++
++Из корня code pack:
++
++```powershell
++$env:PYTHONPATH = (Join-Path (Get-Location) 'metrics\source')
++python -m plic_metrics
++```
++
++CLI печатает JSON с loopback URL и случайным токеном; запросите только
++`GET /metrics` с заголовком `Authorization: Bearer <token>`. Остановите
++`Ctrl+C`. Токен выводится для локальной ручной проверки, поэтому не сохраняйте
++эту строку в общедоступном логе.
++
++## Структура
++
++- `source/plic_metrics/` — агрегатор, OpenMetrics renderer, сервер и adapter
++  failure isolation;
++- `tests/` — schema, privacy, server, isolation и cardinality/memory проверки;
++- `fixtures/` — только synthetic valid/malformed events;
++- `samples/` — OpenMetrics output;
++- `METRIC_CATALOG.md`, `THREAT_MODEL.md`, `SUMMARY_API.md` — согласованный
++  контракт и handoff.
++
++Grafana dashboard приложен как stretch, но в этой среде его импорт в Grafana
++не оценивался. Совместимость с реальным Пликом также не проверялась: доступен
++только изолированный code pack, не developer r8 runtime.
++
+diff --git a/metrics/REPORT_RU.md b/metrics/REPORT_RU.md
+new file mode 100644
+index 0000000..a3f9aa2
+--- /dev/null
++++ b/metrics/REPORT_RU.md
+@@ -0,0 +1,45 @@
++# Итоговый отчёт
++
++## Результат
++
++Реализован самостоятельный mock-first exporter на стандартной библиотеке
++Python. Он принимает события по структуре `telemetry-v1`, агрегирует их в
++фиксированный набор метрик и выдаёт OpenMetrics только на `127.0.0.1` с
++bearer-токеном на время запуска. Исходная схема и root starter-файлы не
++менялись.
++
++## Проверки
++
++- Полный `python -m unittest discover -v`: **21 тест прошёл** на CPython
++  3.14.7.
++- В прогоне обработано 100 000 synthetic событий.
++- Максимум: **80 series**.
++- Рост текущей памяти агрегатора: **7 220 bytes** при лимите 65 536 bytes.
++- Пиковый рост памяти: **11 493 bytes** при лимите 262 144 bytes.
++- Проверены malformed/unknown inputs, недоступные optional поля, clock jump,
++  accelerated 24-hour replay, отсутствие backend в событии, loopback/token,
++  запрет не-GET методов и failure isolation.
++
++## Статусы
++
++| Проверка | Статус |
++|---|---|
++| Тесты code pack и exporter | pass |
++| 100 000 synthetic событий, cardinality и память | pass |
++| Endpoint только loopback и токен | pass |
++| Standalone mock CLI, authenticated scrape | pass |
++| Секреты и пользовательские данные в метриках | pass по тестовым фикстурам |
++| Нативный прогон на Plic r8 | not_evaluated |
++| Python 3.10–3.12 | not_evaluated; доступен только Python 3.14.7 |
++| Импорт/render Grafana dashboard | not_evaluated |
++| Linux/macOS/platform swap/pressure/GPU adapters | not_evaluated |
++
++## Ограничения
++
++В code pack нет runtime Plic adapter и реального приложения; endpoint питается
++через Python API и mock event. В v1 нет request ID, поэтому повторные terminal
++события учитываются повторно. Model class определяется только по токенам `4B`
++и `9B` в модельном идентификаторе; нераспознанные или неоднозначные значения
++попадают в `other`. Grafana, Redis, scheduler и отдельный сервер Плика не
++требуются.
++
+diff --git a/metrics/SUMMARY_API.md b/metrics/SUMMARY_API.md
+new file mode 100644
+index 0000000..9bc354c
+--- /dev/null
++++ b/metrics/SUMMARY_API.md
+@@ -0,0 +1,51 @@
++# Telemetry summary API handoff
++
++The personal implementation lives under `metrics/`; root starter files remain
++unchanged. This is a mock-first capability contract for integration, not a
++claim that Plic r8 emits these events today.
++
++## Python API
++
++```python
++from plic_metrics import TelemetryAggregator, LoopbackMetricsServer
++from plic_metrics.producer import FailureIsolatedSink
++
++aggregator = TelemetryAggregator()
++sink = FailureIsolatedSink(aggregator)
++accepted = sink.submit(telemetry_v1_event)
++
++server = LoopbackMetricsServer(aggregator, token=parent_supplied_token, port=0)
++server.start()
++host, port = server.address  # host is always 127.0.0.1
++```
++
++`TelemetryAggregator.ingest(event)` returns `True` on accepted events and
++`False` for schema-invalid events. Invalid inputs increment
++`plic_invalid_events_total` with one of five fixed reasons. `snapshot()` returns
++a bounded copy of aggregates only; it has no raw event, timestamp, chat/request
++ID, model ID, or arbitrary error string.
++
++`FailureIsolatedSink.submit(event)` catches exceptions from an optional
++telemetry sink, logs only `internal_error`, and returns `False`; inference
++producers should not make inference success depend on telemetry availability.
++
++The server accepts only `GET /metrics` with `Authorization: Bearer <token>`.
++The token should be generated by the parent for a single exporter run and
++delivered over a private local process channel. The standalone mock CLI
++generates a token for manual local testing.
++
++## Consumer guidance
++
++- **Arseniy (`@LeeNDyy8`)**: consume the metric names/types/labels in
++  `METRIC_CATALOG.md`; use `plic_model_selected` and `plic_model_loaded` for
++  model state. There are no IDs to join to request-level logs.
++- **Bogdan (`@Zoshibka12`)**: compare 4B/9B via the bounded `model_class`
++  category and correlate with backend, context size, latency histograms, and
++  throughput. The class is inferred only from a delimited `4B`/`9B` token in the
++  supplied model identifier; unrecognized/ambiguous values map to `other`.
++
++The existing v1 schema does not contain a request identifier or a distinction
++between selected and loaded model IDs. The exporter does not invent either;
++latencies are samples of terminal events and repeated terminal snapshots can
++therefore be counted more than once.
++
+diff --git a/metrics/THIRD_PARTY.md b/metrics/THIRD_PARTY.md
+new file mode 100644
+index 0000000..ce01090
+--- /dev/null
++++ b/metrics/THIRD_PARTY.md
+@@ -0,0 +1,10 @@
++# Third-party components
++
++- Runtime dependency: Python standard library only.
++- Python interpreter used for this run: CPython 3.14.7. This is outside the
++  task's tested Python 3.10–3.12 range; supported-version validation remains
++  `not_evaluated`.
++- No package installation, network fetch, vendored dependency, or third-party
++  service was used.
++- Grafana dashboard JSON is an optional configuration artifact. Grafana itself
++  is not bundled or required by the exporter.
+diff --git a/metrics/THREAT_MODEL.md b/metrics/THREAT_MODEL.md
+new file mode 100644
+index 0000000..0e6ee1a
+--- /dev/null
++++ b/metrics/THREAT_MODEL.md
+@@ -0,0 +1,38 @@
++# Threat model
++
++## Scope and assets
++
++This is a local, mock-only OpenMetrics exporter. It consumes already-structured
++`telemetry-v1` objects in process and does not connect to live Plic chats. Assets
++are local telemetry, availability of the inference producer, and the integrity
++of the metrics endpoint.
++
++## Threats and controls
++
++| Threat | Control |
++|---|---|
++| Remote network client scrapes metrics | HTTP server binds a constant `127.0.0.1`; there is no configurable host or wildcard bind |
++| Untrusted local process scrapes metrics | Per-run random bearer token, compared in constant time; no token in URL; server emits no request logs |
++| Scraper tries to mutate exporter or submit events | Only `GET /metrics` is accepted; other paths are 404 and write methods are 405 |
++| Malformed, unknown, or oversized telemetry | Strict v1 shape and enum validation; numeric and string bounds; rejected events increment a fixed-reason counter |
++| Cardinality/memory exhaustion | Finite label enums, 80-series ceiling, fixed histogram arrays, saturating counters; no raw events or arbitrary strings retained |
++| User text or identifiers leak through metrics/logs | Raw model ID and error code are only inspected transiently; labels are normalized enums; HTTP request logging is disabled; failure log contains only `internal_error` |
++| Exporter fault stops local inference | `FailureIsolatedSink` contains exceptions at the optional telemetry boundary, logs a sanitized error code, and returns `False` |
++| Missing host/platform capability is mistaken for zero | Optional values are omitted and a corresponding fixed `plic_platform_*_available` gauge indicates availability |
++| Clock moves backwards or jumps | Timestamp syntax is validated, but event time is not used for retention or aggregation windows |
++| Slow local connection occupies exporter | Per-connection socket timeout is two seconds; synchronous HTTP server limits thread creation |
++
++## Residual limitations
++
++Loopback is not an authentication boundary between mutually trusted processes
++on the same machine. The token is process-local and protects accidental or
++unauthorized scrapes, but a same-user process able to inspect the parent process
++or its standard output may obtain it. The standalone mock CLI prints its
++ephemeral address and token for local development; production integration must
++deliver the token over the parent/child channel, not a persistent log.
++
++The exporter does not discover operating-system process trees, swap, pressure,
++or GPU backends. These are supplied only when the adapter has them. No network,
++Redis, scheduler, remote service, persistence, autostart, or background
++collection is implemented.
++
+diff --git a/metrics/__init__.py b/metrics/__init__.py
+new file mode 100644
+index 0000000..c734c99
+--- /dev/null
++++ b/metrics/__init__.py
+@@ -0,0 +1 @@
++"""Aygiz's isolated Plic observability implementation."""
+diff --git a/metrics/dashboard.json b/metrics/dashboard.json
+new file mode 100644
+index 0000000..62444ac
+--- /dev/null
++++ b/metrics/dashboard.json
+@@ -0,0 +1,359 @@
++{
++  "__inputs": [
++    {
++      "name": "DS_PROMETHEUS",
++      "label": "Prometheus",
++      "description": "Local Prometheus that scrapes the loopback exporter",
++      "type": "datasource",
++      "pluginId": "prometheus",
++      "pluginName": "Prometheus"
++    }
++  ],
++  "__requires": [
++    {
++      "type": "grafana",
++      "id": "grafana",
++      "name": "Grafana",
++      "version": "10.0.0"
++    },
++    {
++      "type": "datasource",
++      "id": "prometheus",
++      "name": "Prometheus",
++      "version": "1.0.0"
++    },
++    {
++      "type": "panel",
++      "id": "timeseries",
++      "name": "Time series",
++      "version": ""
++    },
++    {
++      "type": "panel",
++      "id": "stat",
++      "name": "Stat",
++      "version": ""
++    }
++  ],
++  "annotations": {
++    "list": []
++  },
++  "editable": true,
++  "fiscalYearStartMonth": 0,
++  "graphTooltip": 0,
++  "links": [],
++  "panels": [
++    {
++      "datasource": {
++        "type": "prometheus",
++        "uid": "${DS_PROMETHEUS}"
++      },
++      "fieldConfig": {
++        "defaults": {
++          "unit": "bytes"
++        },
++        "overrides": []
++      },
++      "gridPos": {
++        "h": 8,
++        "w": 12,
++        "x": 0,
++        "y": 0
++      },
++      "id": 1,
++      "options": {
++        "legend": {
++          "displayMode": "list",
++          "placement": "bottom",
++          "showLegend": true
++        },
++        "tooltip": {
++          "mode": "single",
++          "sort": "none"
++        }
++      },
++      "targets": [
++        {
++          "expr": "plic_process_rss_bytes",
++          "legendFormat": "process RSS",
++          "refId": "A"
++        },
++        {
++          "expr": "plic_process_tree_rss_bytes",
++          "legendFormat": "process tree RSS",
++          "refId": "B"
++        }
++      ],
++      "title": "Resident memory",
++      "type": "timeseries"
++    },
++    {
++      "datasource": {
++        "type": "prometheus",
++        "uid": "${DS_PROMETHEUS}"
++      },
++      "fieldConfig": {
++        "defaults": {
++          "unit": "percent"
++        },
++        "overrides": []
++      },
++      "gridPos": {
++        "h": 8,
++        "w": 12,
++        "x": 12,
++        "y": 0
++      },
++      "id": 2,
++      "options": {
++        "legend": {
++          "displayMode": "list",
++          "placement": "bottom",
++          "showLegend": false
++        },
++        "tooltip": {
++          "mode": "single",
++          "sort": "none"
++        }
++      },
++      "targets": [
++        {
++          "expr": "plic_process_cpu_percent",
++          "legendFormat": "CPU",
++          "refId": "A"
++        }
++      ],
++      "title": "Process CPU",
++      "type": "timeseries"
++    },
++    {
++      "datasource": {
++        "type": "prometheus",
++        "uid": "${DS_PROMETHEUS}"
++      },
++      "fieldConfig": {
++        "defaults": {
++          "unit": "short"
++        },
++        "overrides": []
++      },
++      "gridPos": {
++        "h": 8,
++        "w": 8,
++        "x": 0,
++        "y": 8
++      },
++      "id": 3,
++      "options": {
++        "legend": {
++          "displayMode": "list",
++          "placement": "bottom",
++          "showLegend": false
++        },
++        "tooltip": {
++          "mode": "single",
++          "sort": "none"
++        }
++      },
++      "targets": [
++        {
++          "expr": "plic_request_queue_depth",
++          "legendFormat": "queue",
++          "refId": "A"
++        }
++      ],
++      "title": "Request queue depth",
++      "type": "timeseries"
++    },
++    {
++      "datasource": {
++        "type": "prometheus",
++        "uid": "${DS_PROMETHEUS}"
++      },
++      "fieldConfig": {
++        "defaults": {
++          "unit": "ms"
++        },
++        "overrides": []
++      },
++      "gridPos": {
++        "h": 8,
++        "w": 16,
++        "x": 8,
++        "y": 8
++      },
++      "id": 4,
++      "options": {
++        "legend": {
++          "displayMode": "list",
++          "placement": "bottom",
++          "showLegend": true
++        },
++        "tooltip": {
++          "mode": "single",
++          "sort": "none"
++        }
++      },
++      "targets": [
++        {
++          "expr": "histogram_quantile(0.95, sum by (le) (rate(plic_request_total_milliseconds_bucket[5m])))",
++          "legendFormat": "p95 total latency",
++          "refId": "A"
++        },
++        {
++          "expr": "histogram_quantile(0.95, sum by (le) (rate(plic_request_ttft_milliseconds_bucket[5m])))",
++          "legendFormat": "p95 first-token latency",
++          "refId": "B"
++        }
++      ],
++      "title": "Request latency p95",
++      "type": "timeseries"
++    },
++    {
++      "datasource": {
++        "type": "prometheus",
++        "uid": "${DS_PROMETHEUS}"
++      },
++      "fieldConfig": {
++        "defaults": {
++          "unit": "short"
++        },
++        "overrides": []
++      },
++      "gridPos": {
++        "h": 8,
++        "w": 8,
++        "x": 0,
++        "y": 16
++      },
++      "id": 5,
++      "options": {
++        "colorMode": "value",
++        "graphMode": "area",
++        "justifyMode": "auto",
++        "orientation": "auto",
++        "reduceOptions": {
++          "calcs": [
++            "lastNotNull"
++          ],
++          "fields": "",
++          "values": false
++        },
++        "textMode": "auto"
++      },
++      "targets": [
++        {
++          "expr": "plic_generation_tokens_per_second",
++          "legendFormat": "tokens/s",
++          "refId": "A"
++        }
++      ],
++      "title": "Generation throughput",
++      "type": "stat"
++    },
++    {
++      "datasource": {
++        "type": "prometheus",
++        "uid": "${DS_PROMETHEUS}"
++      },
++      "fieldConfig": {
++        "defaults": {
++          "unit": "short"
++        },
++        "overrides": []
++      },
++      "gridPos": {
++        "h": 8,
++        "w": 8,
++        "x": 8,
++        "y": 16
++      },
++      "id": 6,
++      "options": {
++        "colorMode": "value",
++        "graphMode": "area",
++        "justifyMode": "auto",
++        "orientation": "auto",
++        "reduceOptions": {
++          "calcs": [
++            "lastNotNull"
++          ],
++          "fields": "",
++          "values": false
++        },
++        "textMode": "auto"
++      },
++      "targets": [
++        {
++          "expr": "sum(plic_tool_errors_total)",
++          "legendFormat": "tool errors",
++          "refId": "A"
++        }
++      ],
++      "title": "Tool errors",
++      "type": "stat"
++    },
++    {
++      "datasource": {
++        "type": "prometheus",
++        "uid": "${DS_PROMETHEUS}"
++      },
++      "fieldConfig": {
++        "defaults": {
++          "unit": "short"
++        },
++        "overrides": []
++      },
++      "gridPos": {
++        "h": 8,
++        "w": 8,
++        "x": 16,
++        "y": 16
++      },
++      "id": 7,
++      "options": {
++        "colorMode": "value",
++        "graphMode": "area",
++        "justifyMode": "auto",
++        "orientation": "auto",
++        "reduceOptions": {
++          "calcs": [
++            "lastNotNull"
++          ],
++          "fields": "",
++          "values": false
++        },
++        "textMode": "auto"
++      },
++      "targets": [
++        {
++          "expr": "plic_runtime_restarts_total + plic_runtime_hung_total",
++          "legendFormat": "restart + hung",
++          "refId": "A"
++        }
++      ],
++      "title": "Runtime restarts and hangs",
++      "type": "stat"
++    }
++  ],
++  "refresh": "5s",
++  "schemaVersion": 39,
++  "tags": [
++    "plic",
++    "local",
++    "observability"
++  ],
++  "templating": {
++    "list": []
++  },
++  "time": {
++    "from": "now-1h",
++    "to": "now"
++  },
++  "timepicker": {},
++  "timezone": "browser",
++  "title": "Plic Local Observability",
++  "uid": "plic-local-observability",
++  "version": 1,
++  "weekStart": ""
++}
+diff --git a/metrics/evidence/logs/baseline.txt b/metrics/evidence/logs/baseline.txt
+new file mode 100644
+index 0000000..d10d6b0
+--- /dev/null
++++ b/metrics/evidence/logs/baseline.txt
+@@ -0,0 +1,7 @@
++test_native_missing_is_not_pass (test_gate.GateTest.test_native_missing_is_not_pass) ... ok
++test_unknown_metric_is_dropped (test_gate.GateTest.test_unknown_metric_is_dropped) ... ok
++
++----------------------------------------------------------------------
++Ran 2 tests in 0.000s
++
++OK
+diff --git a/metrics/evidence/logs/cli-smoke.txt b/metrics/evidence/logs/cli-smoke.txt
+new file mode 100644
+index 0000000..a4d660a
+--- /dev/null
++++ b/metrics/evidence/logs/cli-smoke.txt
+@@ -0,0 +1,6 @@
++CLI_SMOKE=PASS
++ADDRESS=http://127.0.0.1:53113/metrics
++STATUS=200
++OPENMETRICS_EOF=PASS
++TOKEN=redacted; ephemeral token was not retained
++PROCESS=stopped after scrape
+diff --git a/metrics/evidence/logs/final-tests.txt b/metrics/evidence/logs/final-tests.txt
+new file mode 100644
+index 0000000..7dd3870
+--- /dev/null
++++ b/metrics/evidence/logs/final-tests.txt
+@@ -0,0 +1,27 @@
++test_clock_jump_does_not_change_bounded_lifetime_aggregation (metrics.tests.test_aggregator.AggregatorTests.test_clock_jump_does_not_change_bounded_lifetime_aggregation) ... ok
++test_empty_aggregator_does_not_invent_model_or_request_state (metrics.tests.test_aggregator.AggregatorTests.test_empty_aggregator_does_not_invent_model_or_request_state) ... ok
++test_error_text_is_not_classified_by_substring (metrics.tests.test_aggregator.AggregatorTests.test_error_text_is_not_classified_by_substring) ... ok
++test_missing_fields_and_invalid_types_have_bounded_reasons (metrics.tests.test_aggregator.AggregatorTests.test_missing_fields_and_invalid_types_have_bounded_reasons) ... ok
++test_numeric_fields_have_explicit_resource_bounds (metrics.tests.test_aggregator.AggregatorTests.test_numeric_fields_have_explicit_resource_bounds) ... ok
++test_optional_platform_fields_are_unknown_not_zero (metrics.tests.test_aggregator.AggregatorTests.test_optional_platform_fields_are_unknown_not_zero) ... ok
++test_rendered_series_budget_is_exact_and_labels_are_fixed (metrics.tests.test_aggregator.AggregatorTests.test_rendered_series_budget_is_exact_and_labels_are_fixed) ... ok
++test_selected_but_unloaded_model_is_not_reported_as_loaded (metrics.tests.test_aggregator.AggregatorTests.test_selected_but_unloaded_model_is_not_reported_as_loaded) ... ok
++test_stop_and_tool_counters_use_transitions_and_deltas (metrics.tests.test_aggregator.AggregatorTests.test_stop_and_tool_counters_use_transitions_and_deltas) ... ok
++test_unknown_properties_and_values_are_rejected_and_counted (metrics.tests.test_aggregator.AggregatorTests.test_unknown_properties_and_values_are_rejected_and_counted) ... ok
++test_valid_event_aggregates_fields_without_retaining_model_id (metrics.tests.test_aggregator.AggregatorTests.test_valid_event_aggregates_fields_without_retaining_model_id) ... ok
++test_dashboard_is_valid_json_with_required_panels (metrics.tests.test_assets.HandoffAssetTests.test_dashboard_is_valid_json_with_required_panels) ... ok
++test_openmetrics_sample_matches_synthetic_fixture (metrics.tests.test_assets.HandoffAssetTests.test_openmetrics_sample_matches_synthetic_fixture) ... ok
++test_telemetry_exception_does_not_escape_to_producer (metrics.tests.test_server.FailureIsolationTests.test_telemetry_exception_does_not_escape_to_producer) ... ok
++test_server_binds_loopback_and_requires_bearer_token (metrics.tests.test_server.ServerTests.test_server_binds_loopback_and_requires_bearer_token) ... ok
++test_server_rejects_weak_token_and_non_loopback_port_input (metrics.tests.test_server.ServerTests.test_server_rejects_weak_token_and_non_loopback_port_input) ... ok
++test_unknown_path_and_write_methods_are_rejected (metrics.tests.test_server.ServerTests.test_unknown_path_and_write_methods_are_rejected) ... ok
++test_100k_events_keep_series_and_memory_bounded (metrics.tests.test_stress.BoundedStressTests.test_100k_events_keep_series_and_memory_bounded) ... ok
++test_accelerated_24_hour_replay_needs_no_sleep_or_retention (metrics.tests.test_stress.BoundedStressTests.test_accelerated_24_hour_replay_needs_no_sleep_or_retention) ... ok
++test_native_missing_is_not_pass (test_gate.GateTest.test_native_missing_is_not_pass) ... ok
++test_unknown_metric_is_dropped (test_gate.GateTest.test_unknown_metric_is_dropped) ... ok
++
++----------------------------------------------------------------------
++Ran 21 tests in 8.592s
++
++OK
++MEASUREMENT events=100000 series=80 current_growth_bytes=7220 peak_growth_bytes=11493 current_limit_bytes=65536 peak_limit_bytes=262144
+diff --git a/metrics/evidence/logs/preflight.txt b/metrics/evidence/logs/preflight.txt
+new file mode 100644
+index 0000000..8a3c509
+--- /dev/null
++++ b/metrics/evidence/logs/preflight.txt
+@@ -0,0 +1,37 @@
++﻿SYSTEM
++
++
++Caption        : Майкрософт Windows 11 Pro
++Version        : 10.0.26300
++OSArchitecture : 64-разрядная
++RAM_GB         : 15,7
++
++
++
++
++CPU
++
++
++Name                      : 11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz
++NumberOfCores             : 6
++NumberOfLogicalProcessors : 12
++
++
++
++
++GPU
++
++Name                   
++----                   
++Intel(R) UHD Graphics  
++NVIDIA GeForce GTX 1650
++
++
++
++TOOL VERSIONS
++Python: Python 3.14.7
++
++Git: git version 2.56.0.windows.1
++
++PowerShell: 5.1.26100.9818
++Architecture: X64
+diff --git a/metrics/evidence/measurements/cardinality-memory.txt b/metrics/evidence/measurements/cardinality-memory.txt
+new file mode 100644
+index 0000000..1011baf
+--- /dev/null
++++ b/metrics/evidence/measurements/cardinality-memory.txt
+@@ -0,0 +1 @@
++MEASUREMENT events=100000 series=80 current_growth_bytes=7220 peak_growth_bytes=11493 current_limit_bytes=65536 peak_limit_bytes=262144
+diff --git a/metrics/expected/metrics.openmetrics b/metrics/expected/metrics.openmetrics
+new file mode 100644
+index 0000000..3c3ee9d
+--- /dev/null
++++ b/metrics/expected/metrics.openmetrics
+@@ -0,0 +1,129 @@
++# HELP plic_process_rss_bytes Resident memory of the Plic process in bytes.
++# TYPE plic_process_rss_bytes gauge
++plic_process_rss_bytes 104857600
++# HELP plic_process_cpu_percent CPU utilization of the Plic process in percent.
++# TYPE plic_process_cpu_percent gauge
++plic_process_cpu_percent 12.5
++# HELP plic_process_tree_rss_bytes Resident memory of the Plic process tree in bytes.
++# TYPE plic_process_tree_rss_bytes gauge
++plic_process_tree_rss_bytes 125829120
++# HELP plic_process_swap_bytes Swap memory used by the Plic process in bytes.
++# TYPE plic_process_swap_bytes gauge
++plic_process_swap_bytes 0
++# HELP plic_model_context_tokens Current model context size in tokens.
++# TYPE plic_model_context_tokens gauge
++plic_model_context_tokens 256
++# HELP plic_request_queue_depth Current queued request count.
++# TYPE plic_request_queue_depth gauge
++plic_request_queue_depth 0
++# HELP plic_generation_tokens_per_second Current generation throughput in tokens per second.
++# TYPE plic_generation_tokens_per_second gauge
++plic_generation_tokens_per_second 20
++# HELP plic_memory_pressure Current memory pressure state, one-hot by fixed state.
++# TYPE plic_memory_pressure gauge
++plic_memory_pressure{pressure="unknown"} 0
++plic_memory_pressure{pressure="normal"} 1
++plic_memory_pressure{pressure="warning"} 0
++plic_memory_pressure{pressure="critical"} 0
++# HELP plic_model_selected Selected model class, one-hot; raw model identifiers are never exported.
++# TYPE plic_model_selected gauge
++plic_model_selected{model_class="4B"} 1
++plic_model_selected{model_class="9B"} 0
++plic_model_selected{model_class="other"} 0
++plic_model_selected{model_class="unknown"} 0
++# HELP plic_model_loaded Loaded model class, one-hot; raw model identifiers are never exported.
++# TYPE plic_model_loaded gauge
++plic_model_loaded{model_class="4B"} 1
++plic_model_loaded{model_class="9B"} 0
++plic_model_loaded{model_class="other"} 0
++plic_model_loaded{model_class="unknown"} 0
++# HELP plic_inference_backend_info Current inference backend, one-hot by fixed backend.
++# TYPE plic_inference_backend_info gauge
++plic_inference_backend_info{backend="unknown"} 0
++plic_inference_backend_info{backend="cpu"} 1
++plic_inference_backend_info{backend="metal"} 0
++plic_inference_backend_info{backend="cuda"} 0
++plic_inference_backend_info{backend="vulkan"} 0
++plic_inference_backend_info{backend="directml"} 0
++plic_inference_backend_info{backend="rocm"} 0
++plic_inference_backend_info{backend="mixed"} 0
++# HELP plic_request_state Current request state, one-hot by fixed state.
++# TYPE plic_request_state gauge
++plic_request_state{request_state="idle"} 0
++plic_request_state{request_state="queued"} 0
++plic_request_state{request_state="running"} 0
++plic_request_state{request_state="stopping"} 0
++plic_request_state{request_state="completed"} 1
++plic_request_state{request_state="failed"} 0
++plic_request_state{request_state="cancelled"} 0
++# HELP plic_platform_backend_available Whether optional backend telemetry is available in the latest event.
++# TYPE plic_platform_backend_available gauge
++plic_platform_backend_available 1
++# HELP plic_platform_pressure_available Whether optional memory_pressure telemetry is available in the latest event.
++# TYPE plic_platform_pressure_available gauge
++plic_platform_pressure_available 1
++# HELP plic_platform_swap_available Whether optional swap_bytes telemetry is available in the latest event.
++# TYPE plic_platform_swap_available gauge
++plic_platform_swap_available 1
++# HELP plic_platform_tree_rss_available Whether optional tree_rss_bytes telemetry is available in the latest event.
++# TYPE plic_platform_tree_rss_available gauge
++plic_platform_tree_rss_available 1
++# HELP plic_request_ttft_milliseconds First-token latency in milliseconds for terminal request events.
++# TYPE plic_request_ttft_milliseconds histogram
++plic_request_ttft_milliseconds_bucket{le="50"} 0
++plic_request_ttft_milliseconds_bucket{le="100"} 0
++plic_request_ttft_milliseconds_bucket{le="250"} 1
++plic_request_ttft_milliseconds_bucket{le="500"} 1
++plic_request_ttft_milliseconds_bucket{le="1000"} 1
++plic_request_ttft_milliseconds_bucket{le="2500"} 1
++plic_request_ttft_milliseconds_bucket{le="5000"} 1
++plic_request_ttft_milliseconds_bucket{le="10000"} 1
++plic_request_ttft_milliseconds_bucket{le="30000"} 1
++plic_request_ttft_milliseconds_bucket{le="60000"} 1
++plic_request_ttft_milliseconds_bucket{le="+Inf"} 1
++plic_request_ttft_milliseconds_count 1
++plic_request_ttft_milliseconds_sum 180
++# HELP plic_request_total_milliseconds Total request latency in milliseconds for terminal request events.
++# TYPE plic_request_total_milliseconds histogram
++plic_request_total_milliseconds_bucket{le="50"} 0
++plic_request_total_milliseconds_bucket{le="100"} 0
++plic_request_total_milliseconds_bucket{le="250"} 0
++plic_request_total_milliseconds_bucket{le="500"} 0
++plic_request_total_milliseconds_bucket{le="1000"} 0
++plic_request_total_milliseconds_bucket{le="2500"} 1
++plic_request_total_milliseconds_bucket{le="5000"} 1
++plic_request_total_milliseconds_bucket{le="10000"} 1
++plic_request_total_milliseconds_bucket{le="30000"} 1
++plic_request_total_milliseconds_bucket{le="60000"} 1
++plic_request_total_milliseconds_bucket{le="+Inf"} 1
++plic_request_total_milliseconds_count 1
++plic_request_total_milliseconds_sum 1200
++# HELP plic_tool_events_total Observed tool outcomes derived from cumulative telemetry counters.
++# TYPE plic_tool_events_total counter
++plic_tool_events_total{tool_result="success"} 1
++plic_tool_events_total{tool_result="error"} 0
++# HELP plic_tool_errors_total Tool errors by bounded error class; raw error text is never exported.
++# TYPE plic_tool_errors_total counter
++plic_tool_errors_total{error_class="timeout"} 0
++plic_tool_errors_total{error_class="backend_unavailable"} 0
++plic_tool_errors_total{error_class="tool_failed"} 0
++plic_tool_errors_total{error_class="cancelled"} 0
++plic_tool_errors_total{error_class="malformed"} 0
++plic_tool_errors_total{error_class="other"} 0
++# HELP plic_request_stop_total Requests entering a stop or cancel state.
++# TYPE plic_request_stop_total counter
++plic_request_stop_total 0
++# HELP plic_runtime_restarts_total Runtime restarts reported by telemetry.
++# TYPE plic_runtime_restarts_total counter
++plic_runtime_restarts_total 0
++# HELP plic_runtime_hung_total Runtime hangs reported by telemetry.
++# TYPE plic_runtime_hung_total counter
++plic_runtime_hung_total 0
++# HELP plic_invalid_events_total Rejected telemetry events by bounded validation reason.
++# TYPE plic_invalid_events_total counter
++plic_invalid_events_total{validation_reason="malformed"} 0
++plic_invalid_events_total{validation_reason="unknown"} 0
++plic_invalid_events_total{validation_reason="missing_field"} 0
++plic_invalid_events_total{validation_reason="invalid_type"} 0
++plic_invalid_events_total{validation_reason="out_of_range"} 0
++# EOF
+diff --git a/metrics/fixtures/malformed_event.json b/metrics/fixtures/malformed_event.json
+new file mode 100644
+index 0000000..e5c2338
+--- /dev/null
++++ b/metrics/fixtures/malformed_event.json
+@@ -0,0 +1,15 @@
++{
++  "timestamp": "not-a-timestamp",
++  "process": {
++    "rssBytes": -1,
++    "cpuPercent": true
++  },
++  "model": {
++    "id": "fixture-only-4B",
++    "loaded": true
++  },
++  "request": {
++    "state": "unknown-state"
++  },
++  "extraField": "fixture-only private text"
++}
+diff --git a/metrics/fixtures/valid_event.json b/metrics/fixtures/valid_event.json
+new file mode 100644
+index 0000000..1ce9b6a
+--- /dev/null
++++ b/metrics/fixtures/valid_event.json
+@@ -0,0 +1,27 @@
++{
++  "timestamp": "2026-12-07T10:00:00Z",
++  "process": {
++    "rssBytes": 104857600,
++    "cpuPercent": 12.5,
++    "treeRssBytes": 125829120,
++    "swapBytes": 0,
++    "memoryPressure": "normal"
++  },
++  "model": {
++    "id": "mock-model-4B",
++    "loaded": true,
++    "backend": "cpu",
++    "contextTokens": 256
++  },
++  "request": {
++    "state": "completed",
++    "queueDepth": 0,
++    "ttftMs": 180,
++    "totalMs": 1200,
++    "tokensGenerated": 24,
++    "toolSuccessCount": 1,
++    "toolErrorCount": 0,
++    "restartCount": 0,
++    "hungCount": 0
++  }
++}
+diff --git a/metrics/licenses/NOTICE.txt b/metrics/licenses/NOTICE.txt
+new file mode 100644
+index 0000000..63d2e75
+--- /dev/null
++++ b/metrics/licenses/NOTICE.txt
+@@ -0,0 +1,2 @@
++No third-party source code, packages, Plic license files, model weights, or
++user data are included. The implementation uses the Python standard library.
+diff --git a/metrics/samples/metrics.openmetrics b/metrics/samples/metrics.openmetrics
+new file mode 100644
+index 0000000..3c3ee9d
+--- /dev/null
++++ b/metrics/samples/metrics.openmetrics
+@@ -0,0 +1,129 @@
++# HELP plic_process_rss_bytes Resident memory of the Plic process in bytes.
++# TYPE plic_process_rss_bytes gauge
++plic_process_rss_bytes 104857600
++# HELP plic_process_cpu_percent CPU utilization of the Plic process in percent.
++# TYPE plic_process_cpu_percent gauge
++plic_process_cpu_percent 12.5
++# HELP plic_process_tree_rss_bytes Resident memory of the Plic process tree in bytes.
++# TYPE plic_process_tree_rss_bytes gauge
++plic_process_tree_rss_bytes 125829120
++# HELP plic_process_swap_bytes Swap memory used by the Plic process in bytes.
++# TYPE plic_process_swap_bytes gauge
++plic_process_swap_bytes 0
++# HELP plic_model_context_tokens Current model context size in tokens.
++# TYPE plic_model_context_tokens gauge
++plic_model_context_tokens 256
++# HELP plic_request_queue_depth Current queued request count.
++# TYPE plic_request_queue_depth gauge
++plic_request_queue_depth 0
++# HELP plic_generation_tokens_per_second Current generation throughput in tokens per second.
++# TYPE plic_generation_tokens_per_second gauge
++plic_generation_tokens_per_second 20
++# HELP plic_memory_pressure Current memory pressure state, one-hot by fixed state.
++# TYPE plic_memory_pressure gauge
++plic_memory_pressure{pressure="unknown"} 0
++plic_memory_pressure{pressure="normal"} 1
++plic_memory_pressure{pressure="warning"} 0
++plic_memory_pressure{pressure="critical"} 0
++# HELP plic_model_selected Selected model class, one-hot; raw model identifiers are never exported.
++# TYPE plic_model_selected gauge
++plic_model_selected{model_class="4B"} 1
++plic_model_selected{model_class="9B"} 0
++plic_model_selected{model_class="other"} 0
++plic_model_selected{model_class="unknown"} 0
++# HELP plic_model_loaded Loaded model class, one-hot; raw model identifiers are never exported.
++# TYPE plic_model_loaded gauge
++plic_model_loaded{model_class="4B"} 1
++plic_model_loaded{model_class="9B"} 0
++plic_model_loaded{model_class="other"} 0
++plic_model_loaded{model_class="unknown"} 0
++# HELP plic_inference_backend_info Current inference backend, one-hot by fixed backend.
++# TYPE plic_inference_backend_info gauge
++plic_inference_backend_info{backend="unknown"} 0
++plic_inference_backend_info{backend="cpu"} 1
++plic_inference_backend_info{backend="metal"} 0
++plic_inference_backend_info{backend="cuda"} 0
++plic_inference_backend_info{backend="vulkan"} 0
++plic_inference_backend_info{backend="directml"} 0
++plic_inference_backend_info{backend="rocm"} 0
++plic_inference_backend_info{backend="mixed"} 0
++# HELP plic_request_state Current request state, one-hot by fixed state.
++# TYPE plic_request_state gauge
++plic_request_state{request_state="idle"} 0
++plic_request_state{request_state="queued"} 0
++plic_request_state{request_state="running"} 0
++plic_request_state{request_state="stopping"} 0
++plic_request_state{request_state="completed"} 1
++plic_request_state{request_state="failed"} 0
++plic_request_state{request_state="cancelled"} 0
++# HELP plic_platform_backend_available Whether optional backend telemetry is available in the latest event.
++# TYPE plic_platform_backend_available gauge
++plic_platform_backend_available 1
++# HELP plic_platform_pressure_available Whether optional memory_pressure telemetry is available in the latest event.
++# TYPE plic_platform_pressure_available gauge
++plic_platform_pressure_available 1
++# HELP plic_platform_swap_available Whether optional swap_bytes telemetry is available in the latest event.
++# TYPE plic_platform_swap_available gauge
++plic_platform_swap_available 1
++# HELP plic_platform_tree_rss_available Whether optional tree_rss_bytes telemetry is available in the latest event.
++# TYPE plic_platform_tree_rss_available gauge
++plic_platform_tree_rss_available 1
++# HELP plic_request_ttft_milliseconds First-token latency in milliseconds for terminal request events.
++# TYPE plic_request_ttft_milliseconds histogram
++plic_request_ttft_milliseconds_bucket{le="50"} 0
++plic_request_ttft_milliseconds_bucket{le="100"} 0
++plic_request_ttft_milliseconds_bucket{le="250"} 1
++plic_request_ttft_milliseconds_bucket{le="500"} 1
++plic_request_ttft_milliseconds_bucket{le="1000"} 1
++plic_request_ttft_milliseconds_bucket{le="2500"} 1
++plic_request_ttft_milliseconds_bucket{le="5000"} 1
++plic_request_ttft_milliseconds_bucket{le="10000"} 1
++plic_request_ttft_milliseconds_bucket{le="30000"} 1
++plic_request_ttft_milliseconds_bucket{le="60000"} 1
++plic_request_ttft_milliseconds_bucket{le="+Inf"} 1
++plic_request_ttft_milliseconds_count 1
++plic_request_ttft_milliseconds_sum 180
++# HELP plic_request_total_milliseconds Total request latency in milliseconds for terminal request events.
++# TYPE plic_request_total_milliseconds histogram
++plic_request_total_milliseconds_bucket{le="50"} 0
++plic_request_total_milliseconds_bucket{le="100"} 0
++plic_request_total_milliseconds_bucket{le="250"} 0
++plic_request_total_milliseconds_bucket{le="500"} 0
++plic_request_total_milliseconds_bucket{le="1000"} 0
++plic_request_total_milliseconds_bucket{le="2500"} 1
++plic_request_total_milliseconds_bucket{le="5000"} 1
++plic_request_total_milliseconds_bucket{le="10000"} 1
++plic_request_total_milliseconds_bucket{le="30000"} 1
++plic_request_total_milliseconds_bucket{le="60000"} 1
++plic_request_total_milliseconds_bucket{le="+Inf"} 1
++plic_request_total_milliseconds_count 1
++plic_request_total_milliseconds_sum 1200
++# HELP plic_tool_events_total Observed tool outcomes derived from cumulative telemetry counters.
++# TYPE plic_tool_events_total counter
++plic_tool_events_total{tool_result="success"} 1
++plic_tool_events_total{tool_result="error"} 0
++# HELP plic_tool_errors_total Tool errors by bounded error class; raw error text is never exported.
++# TYPE plic_tool_errors_total counter
++plic_tool_errors_total{error_class="timeout"} 0
++plic_tool_errors_total{error_class="backend_unavailable"} 0
++plic_tool_errors_total{error_class="tool_failed"} 0
++plic_tool_errors_total{error_class="cancelled"} 0
++plic_tool_errors_total{error_class="malformed"} 0
++plic_tool_errors_total{error_class="other"} 0
++# HELP plic_request_stop_total Requests entering a stop or cancel state.
++# TYPE plic_request_stop_total counter
++plic_request_stop_total 0
++# HELP plic_runtime_restarts_total Runtime restarts reported by telemetry.
++# TYPE plic_runtime_restarts_total counter
++plic_runtime_restarts_total 0
++# HELP plic_runtime_hung_total Runtime hangs reported by telemetry.
++# TYPE plic_runtime_hung_total counter
++plic_runtime_hung_total 0
++# HELP plic_invalid_events_total Rejected telemetry events by bounded validation reason.
++# TYPE plic_invalid_events_total counter
++plic_invalid_events_total{validation_reason="malformed"} 0
++plic_invalid_events_total{validation_reason="unknown"} 0
++plic_invalid_events_total{validation_reason="missing_field"} 0
++plic_invalid_events_total{validation_reason="invalid_type"} 0
++plic_invalid_events_total{validation_reason="out_of_range"} 0
++# EOF
+diff --git a/metrics/source/plic_metrics/__init__.py b/metrics/source/plic_metrics/__init__.py
+new file mode 100644
+index 0000000..bddb910
+--- /dev/null
++++ b/metrics/source/plic_metrics/__init__.py
+@@ -0,0 +1,10 @@
++"""Local, bounded telemetry aggregation for the Plic practice lab."""
++
++from .aggregator import TelemetryAggregator, TelemetryValidationError
++from .server import LoopbackMetricsServer
++
++__all__ = [
++    "LoopbackMetricsServer",
++    "TelemetryAggregator",
++    "TelemetryValidationError",
++]
+diff --git a/metrics/source/plic_metrics/__main__.py b/metrics/source/plic_metrics/__main__.py
+new file mode 100644
+index 0000000..0ddef23
+--- /dev/null
++++ b/metrics/source/plic_metrics/__main__.py
+@@ -0,0 +1,53 @@
++"""Run a local mock-only exporter with an ephemeral scrape token."""
++
++import json
++import secrets
++import sys
++import time
++
++from .aggregator import TelemetryAggregator
++from .server import LoopbackMetricsServer
++
++
++def main() -> int:
++    aggregator = TelemetryAggregator()
++    aggregator.ingest(
++        {
++            "timestamp": "2026-12-07T12:00:00Z",
++            "process": {
++                "rssBytes": 104857600,
++                "cpuPercent": 12.5,
++                "treeRssBytes": 125829120,
++                "swapBytes": 0,
++                "memoryPressure": "normal",
++            },
++            "model": {"id": "mock-4B", "loaded": True, "backend": "cpu", "contextTokens": 256},
++            "request": {
++                "state": "completed",
++                "queueDepth": 0,
++                "ttftMs": 180,
++                "totalMs": 1200,
++                "tokensGenerated": 24,
++                "toolSuccessCount": 1,
++                "toolErrorCount": 0,
++                "restartCount": 0,
++                "hungCount": 0,
++            },
++        }
++    )
++    token = secrets.token_urlsafe(32)
++    server = LoopbackMetricsServer(aggregator, token)
++    server.start()
++    host, port = server.address
++    print(json.dumps({"address": f"http://{host}:{port}/metrics", "token": server.token}))
++    try:
++        while True:
++            time.sleep(1)
++    except KeyboardInterrupt:
++        return 0
++    finally:
++        server.close()
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/metrics/source/plic_metrics/aggregator.py b/metrics/source/plic_metrics/aggregator.py
+new file mode 100644
+index 0000000..8aa1a5e
+--- /dev/null
++++ b/metrics/source/plic_metrics/aggregator.py
+@@ -0,0 +1,375 @@
++"""Validate telemetry-v1 events and retain only bounded aggregates."""
++
++from collections.abc import Mapping
++from datetime import datetime
++import math
++import re
++from typing import Any
++
++
++MODEL_CLASSES = ("4B", "9B", "other", "unknown")
++BACKENDS = ("unknown", "cpu", "metal", "cuda", "vulkan", "directml", "rocm", "mixed")
++PRESSURES = ("unknown", "normal", "warning", "critical")
++REQUEST_STATES = ("idle", "queued", "running", "stopping", "completed", "failed", "cancelled")
++TOOL_RESULTS = ("success", "error")
++ERROR_CLASSES = ("timeout", "backend_unavailable", "tool_failed", "cancelled", "malformed", "other")
++INVALID_REASONS = ("malformed", "unknown", "missing_field", "invalid_type", "out_of_range")
++PLATFORM_METRICS = ("backend", "memory_pressure", "swap_bytes", "tree_rss_bytes")
++LATENCY_BUCKETS_MS = (50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000)
++SERIES_BUDGET = 80
++MAX_INTEGER = 9_223_372_036_854_775_807
++MAX_NUMBER = 1_000_000_000_000.0
++
++_TIMESTAMP_RE = re.compile(
++    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
++)
++_MODEL_4B_RE = re.compile(r"(?<![A-Za-z0-9])4b(?![A-Za-z0-9])", re.IGNORECASE)
++_MODEL_9B_RE = re.compile(r"(?<![A-Za-z0-9])9b(?![A-Za-z0-9])", re.IGNORECASE)
++
++
++def _saturating_add(left: int, right: int) -> int:
++    return min(left + right, MAX_INTEGER)
++
++
++class TelemetryValidationError(ValueError):
++    """A rejected event with a bounded, non-sensitive reason code."""
++
++    def __init__(self, reason: str) -> None:
++        if reason not in INVALID_REASONS:
++            raise ValueError("invalid validation reason")
++        self.reason = reason
++        super().__init__(reason)
++
++
++def _check_keys(value: Mapping[str, Any], required: set[str], allowed: set[str]) -> None:
++    if not required.issubset(value):
++        raise TelemetryValidationError("missing_field")
++    if len(value) > len(allowed) or any(key not in allowed for key in value):
++        raise TelemetryValidationError("unknown")
++
++
++def _integer(value: Any, *, required: bool = False) -> int | None:
++    if value is None and not required:
++        return None
++    if isinstance(value, bool) or not isinstance(value, int):
++        raise TelemetryValidationError("invalid_type")
++    if value < 0 or value > MAX_INTEGER:
++        raise TelemetryValidationError("out_of_range")
++    return value
++
++
++def _number(value: Any, *, required: bool = False) -> float | None:
++    if value is None and not required:
++        return None
++    if isinstance(value, bool) or not isinstance(value, (int, float)):
++        raise TelemetryValidationError("invalid_type")
++    if isinstance(value, int) and (value > MAX_NUMBER or value < -MAX_NUMBER):
++        raise TelemetryValidationError("out_of_range")
++    number = float(value)
++    if not math.isfinite(number):
++        raise TelemetryValidationError("invalid_type")
++    if number < 0 or number > MAX_NUMBER:
++        raise TelemetryValidationError("out_of_range")
++    return number
++
++
++def _enum(value: Any, choices: tuple[str, ...]) -> str:
++    if not isinstance(value, str):
++        raise TelemetryValidationError("invalid_type")
++    if value not in choices:
++        raise TelemetryValidationError("unknown")
++    return value
++
++
++def _timestamp(value: Any) -> None:
++    if not isinstance(value, str):
++        raise TelemetryValidationError("invalid_type")
++    if len(value) > 64 or not _TIMESTAMP_RE.fullmatch(value):
++        raise TelemetryValidationError("malformed")
++    try:
++        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
++    except ValueError as exc:
++        raise TelemetryValidationError("malformed") from exc
++    if parsed.utcoffset() is None:
++        raise TelemetryValidationError("malformed")
++
++
++def _model_class(model_id: str) -> str:
++    if not model_id.strip():
++        return "unknown"
++    has_4b = _MODEL_4B_RE.search(model_id) is not None
++    has_9b = _MODEL_9B_RE.search(model_id) is not None
++    if has_4b and not has_9b:
++        return "4B"
++    if has_9b and not has_4b:
++        return "9B"
++    return "other"
++
++
++def _error_class(error_code: str | None) -> str:
++    if error_code is None:
++        return "other"
++    normalized = error_code.strip().lower()
++    if normalized in ("timeout", "request_timeout", "tool_timeout"):
++        return "timeout"
++    if normalized in ("backend_unavailable", "backend_missing"):
++        return "backend_unavailable"
++    if normalized in ("cancelled", "canceled", "stopped"):
++        return "cancelled"
++    if normalized in ("malformed", "invalid_input"):
++        return "malformed"
++    if normalized in ("tool_failed", "execution_failed"):
++        return "tool_failed"
++    return "other"
++
++
++def _validated_event(event: Any) -> dict[str, Any]:
++    if not isinstance(event, Mapping):
++        raise TelemetryValidationError("malformed")
++    _check_keys(
++        event,
++        {"timestamp", "process", "model", "request"},
++        {"timestamp", "process", "model", "request"},
++    )
++    _timestamp(event["timestamp"])
++
++    process = event["process"]
++    if not isinstance(process, Mapping):
++        raise TelemetryValidationError("invalid_type")
++    _check_keys(
++        process,
++        {"rssBytes", "cpuPercent"},
++        {"rssBytes", "cpuPercent", "treeRssBytes", "swapBytes", "memoryPressure"},
++    )
++    rss_bytes = _integer(process["rssBytes"], required=True)
++    cpu_percent = _number(process["cpuPercent"], required=True)
++    tree_rss_bytes = _integer(process.get("treeRssBytes"))
++    swap_bytes = _integer(process.get("swapBytes"))
++    pressure = process.get("memoryPressure")
++    if pressure is not None:
++        pressure = _enum(pressure, PRESSURES)
++
++    model = event["model"]
++    if not isinstance(model, Mapping):
++        raise TelemetryValidationError("invalid_type")
++    _check_keys(
++        model,
++        {"id", "loaded"},
++        {"id", "loaded", "backend", "contextTokens"},
++    )
++    model_id = model["id"]
++    if not isinstance(model_id, str):
++        raise TelemetryValidationError("invalid_type")
++    if len(model_id) > 256:
++        raise TelemetryValidationError("out_of_range")
++    if not isinstance(model["loaded"], bool):
++        raise TelemetryValidationError("invalid_type")
++    backend = model.get("backend")
++    if backend is not None:
++        backend = _enum(backend, BACKENDS)
++    context_tokens = _integer(model.get("contextTokens"))
++
++    request = event["request"]
++    if not isinstance(request, Mapping):
++        raise TelemetryValidationError("invalid_type")
++    _check_keys(
++        request,
++        {"state"},
++        {
++            "state",
++            "queueDepth",
++            "ttftMs",
++            "totalMs",
++            "tokensGenerated",
++            "tokensPerSecond",
++            "toolSuccessCount",
++            "toolErrorCount",
++            "restartCount",
++            "hungCount",
++            "errorCode",
++        },
++    )
++    state = _enum(request["state"], REQUEST_STATES)
++    queue_depth = _integer(request.get("queueDepth"))
++    ttft_ms = _integer(request.get("ttftMs"))
++    total_ms = _integer(request.get("totalMs"))
++    tokens_generated = _integer(request.get("tokensGenerated"))
++    tokens_per_second = _number(request.get("tokensPerSecond"))
++    tool_success_count = _integer(request.get("toolSuccessCount"))
++    tool_error_count = _integer(request.get("toolErrorCount"))
++    restart_count = _integer(request.get("restartCount"))
++    hung_count = _integer(request.get("hungCount"))
++    error_code = request.get("errorCode")
++    if error_code is not None:
++        if not isinstance(error_code, str):
++            raise TelemetryValidationError("invalid_type")
++        if len(error_code) > 128:
++            raise TelemetryValidationError("out_of_range")
++    if (
++        tokens_per_second is None
++        and tokens_generated is not None
++        and total_ms
++        and tokens_generated * 1000.0 / total_ms > MAX_NUMBER
++    ):
++        raise TelemetryValidationError("out_of_range")
++
++    return {
++        "rss_bytes": rss_bytes,
++        "cpu_percent": cpu_percent,
++        "tree_rss_bytes": tree_rss_bytes,
++        "swap_bytes": swap_bytes,
++        "pressure": pressure,
++        "model_class": _model_class(model_id),
++        "model_loaded": model["loaded"],
++        "backend": backend,
++        "context_tokens": context_tokens,
++        "state": state,
++        "queue_depth": queue_depth,
++        "ttft_ms": ttft_ms,
++        "total_ms": total_ms,
++        "tokens_generated": tokens_generated,
++        "tokens_per_second": tokens_per_second,
++        "tool_success_count": tool_success_count,
++        "tool_error_count": tool_error_count,
++        "restart_count": restart_count,
++        "hung_count": hung_count,
++        "error_class": _error_class(error_code),
++    }
++
++
++class TelemetryAggregator:
++    """Constant-space accumulator; raw events and unbounded labels are never kept."""
++
++    def __init__(self) -> None:
++        self._gauges: dict[str, float | int | None] = {
++            "process_rss_bytes": None,
++            "process_cpu_percent": None,
++            "process_tree_rss_bytes": None,
++            "process_swap_bytes": None,
++            "model_context_tokens": None,
++            "request_queue_depth": None,
++            "tokens_per_second": None,
++        }
++        self._selected_model: str | None = None
++        self._loaded_model: str | None = None
++        self._backend = "unknown"
++        self._pressure = "unknown"
++        self._request_state: str | None = None
++        self._platform_available = {name: False for name in PLATFORM_METRICS}
++        self._histograms = {
++            "ttft": {"counts": [0] * len(LATENCY_BUCKETS_MS), "count": 0, "sum": 0},
++            "total": {"counts": [0] * len(LATENCY_BUCKETS_MS), "count": 0, "sum": 0},
++        }
++        self._tool_results = {name: 0 for name in TOOL_RESULTS}
++        self._tool_errors = {name: 0 for name in ERROR_CLASSES}
++        self._invalid_events = {name: 0 for name in INVALID_REASONS}
++        self._stop_total = 0
++        self._restart_total = 0
++        self._hung_total = 0
++        self._last_request_state: str | None = None
++        self._source_counts: dict[str, int] = {}
++
++    def ingest(self, event: Any) -> bool:
++        """Aggregate one schema-v1 event; rejected inputs increment bounded counters."""
++        try:
++            row = _validated_event(event)
++        except TelemetryValidationError as exc:
++            self._invalid_events[exc.reason] = min(
++                self._invalid_events[exc.reason] + 1, MAX_INTEGER
++            )
++            return False
++
++        self._gauges["process_rss_bytes"] = row["rss_bytes"]
++        self._gauges["process_cpu_percent"] = row["cpu_percent"]
++        self._gauges["process_tree_rss_bytes"] = row["tree_rss_bytes"]
++        self._gauges["process_swap_bytes"] = row["swap_bytes"]
++        self._gauges["model_context_tokens"] = row["context_tokens"]
++        self._gauges["request_queue_depth"] = row["queue_depth"]
++        throughput = row["tokens_per_second"]
++        if throughput is None and row["tokens_generated"] is not None and row["total_ms"]:
++            throughput = row["tokens_generated"] * 1000.0 / row["total_ms"]
++        self._gauges["tokens_per_second"] = throughput
++
++        self._selected_model = row["model_class"]
++        self._loaded_model = row["model_class"] if row["model_loaded"] else None
++        self._backend = row["backend"] or "unknown"
++        self._pressure = row["pressure"] or "unknown"
++        self._request_state = row["state"]
++        self._platform_available["tree_rss_bytes"] = row["tree_rss_bytes"] is not None
++        self._platform_available["swap_bytes"] = row["swap_bytes"] is not None
++        self._platform_available["memory_pressure"] = row["pressure"] not in (None, "unknown")
++        self._platform_available["backend"] = row["backend"] not in (None, "unknown")
++
++        if row["state"] in ("completed", "failed", "cancelled"):
++            if row["ttft_ms"] is not None:
++                self._observe("ttft", row["ttft_ms"])
++            if row["total_ms"] is not None:
++                self._observe("total", row["total_ms"])
++
++        stop_states = ("stopping", "cancelled")
++        if row["state"] in stop_states and self._last_request_state not in stop_states:
++            self._stop_total = _saturating_add(self._stop_total, 1)
++        self._last_request_state = row["state"]
++
++        self._add_source_counter("tool_success_count", row["tool_success_count"])
++        error_delta = self._add_source_counter("tool_error_count", row["tool_error_count"])
++        if error_delta:
++            self._tool_errors[row["error_class"]] = _saturating_add(
++                self._tool_errors[row["error_class"]], error_delta
++            )
++        self._add_source_counter("restart_count", row["restart_count"])
++        self._add_source_counter("hung_count", row["hung_count"])
++        return True
++
++    def _add_source_counter(self, name: str, current: int | None) -> int:
++        if current is None:
++            return 0
++        previous = self._source_counts.get(name, 0)
++        delta = current - previous if current >= previous else current
++        self._source_counts[name] = current
++        if name == "tool_success_count":
++            self._tool_results["success"] = _saturating_add(self._tool_results["success"], delta)
++        elif name == "tool_error_count":
++            self._tool_results["error"] = _saturating_add(self._tool_results["error"], delta)
++        elif name == "restart_count":
++            self._restart_total = _saturating_add(self._restart_total, delta)
++        elif name == "hung_count":
++            self._hung_total = _saturating_add(self._hung_total, delta)
++        return delta
++
++    def _observe(self, name: str, value: int) -> None:
++        histogram = self._histograms[name]
++        histogram["count"] = _saturating_add(histogram["count"], 1)
++        histogram["sum"] = _saturating_add(histogram["sum"], value)
++        for index, upper_bound in enumerate(LATENCY_BUCKETS_MS):
++            if value <= upper_bound:
++                histogram["counts"][index] = _saturating_add(
++                    histogram["counts"][index], 1
++                )
++
++    def snapshot(self) -> dict[str, Any]:
++        """Return a bounded copy suitable for rendering or tests."""
++        return {
++            "gauges": dict(self._gauges),
++            "selected_model": self._selected_model,
++            "loaded_model": self._loaded_model,
++            "backend": self._backend,
++            "pressure": self._pressure,
++            "request_state": self._request_state,
++            "platform_available": dict(self._platform_available),
++            "histograms": {
++                name: {
++                    "counts": tuple(values["counts"]),
++                    "count": values["count"],
++                    "sum": values["sum"],
++                }
++                for name, values in self._histograms.items()
++            },
++            "tool_results": dict(self._tool_results),
++            "tool_errors": dict(self._tool_errors),
++            "invalid_events": dict(self._invalid_events),
++            "stop_total": self._stop_total,
++            "restart_total": self._restart_total,
++            "hung_total": self._hung_total,
++        }
++
+diff --git a/metrics/source/plic_metrics/openmetrics.py b/metrics/source/plic_metrics/openmetrics.py
+new file mode 100644
+index 0000000..9418786
+--- /dev/null
++++ b/metrics/source/plic_metrics/openmetrics.py
+@@ -0,0 +1,173 @@
++"""Render a fixed OpenMetrics catalog from a bounded aggregate snapshot."""
++
++from .aggregator import (
++    BACKENDS,
++    ERROR_CLASSES,
++    INVALID_REASONS,
++    LATENCY_BUCKETS_MS,
++    MODEL_CLASSES,
++    PLATFORM_METRICS,
++    PRESSURES,
++    REQUEST_STATES,
++    TOOL_RESULTS,
++)
++
++
++def _number(value: float | int) -> str:
++    if isinstance(value, int):
++        return str(value)
++    return format(value, ".15g")
++
++
++def _labels(**labels: str) -> str:
++    if not labels:
++        return ""
++    return "{" + ",".join(f'{name}="{value}"' for name, value in labels.items()) + "}"
++
++
++def _scalar(
++    output: list[str],
++    name: str,
++    help_text: str,
++    metric_type: str,
++    rows: list[tuple[dict[str, str], float | int]],
++) -> None:
++    output.extend((f"# HELP {name} {help_text}", f"# TYPE {name} {metric_type}"))
++    output.extend(f"{name}{_labels(**labels)} {_number(value)}" for labels, value in rows)
++
++
++def _histogram(
++    output: list[str],
++    name: str,
++    help_text: str,
++    histogram: dict[str, int | tuple[int, ...]],
++) -> None:
++    output.extend((f"# HELP {name} {help_text}", f"# TYPE {name} histogram"))
++    counts = histogram["counts"]
++    for index, upper_bound in enumerate(LATENCY_BUCKETS_MS):
++        output.append(f'{name}_bucket{{le="{upper_bound}"}} {counts[index]}')
++    output.append(f'{name}_bucket{{le="+Inf"}} {histogram["count"]}')
++    output.append(f'{name}_count {histogram["count"]}')
++    output.append(f'{name}_sum {histogram["sum"]}')
++
++
++def render_openmetrics(snapshot: dict) -> str:
++    """Return OpenMetrics 1.0 text; every emitted label value is a fixed enum."""
++    output: list[str] = []
++    gauges = snapshot["gauges"]
++
++    scalar_metrics = (
++        ("plic_process_rss_bytes", "Resident memory of the Plic process in bytes.", "process_rss_bytes"),
++        ("plic_process_cpu_percent", "CPU utilization of the Plic process in percent.", "process_cpu_percent"),
++        ("plic_process_tree_rss_bytes", "Resident memory of the Plic process tree in bytes.", "process_tree_rss_bytes"),
++        ("plic_process_swap_bytes", "Swap memory used by the Plic process in bytes.", "process_swap_bytes"),
++        ("plic_model_context_tokens", "Current model context size in tokens.", "model_context_tokens"),
++        ("plic_request_queue_depth", "Current queued request count.", "request_queue_depth"),
++        ("plic_generation_tokens_per_second", "Current generation throughput in tokens per second.", "tokens_per_second"),
++    )
++    for name, help_text, key in scalar_metrics:
++        value = gauges[key]
++        if value is not None:
++            _scalar(output, name, help_text, "gauge", [({}, value)])
++
++    _scalar(
++        output,
++        "plic_memory_pressure",
++        "Current memory pressure state, one-hot by fixed state.",
++        "gauge",
++        [({"pressure": value}, int(snapshot["pressure"] == value)) for value in PRESSURES],
++    )
++    _scalar(
++        output,
++        "plic_model_selected",
++        "Selected model class, one-hot; raw model identifiers are never exported.",
++        "gauge",
++        [({"model_class": value}, int(snapshot["selected_model"] == value)) for value in MODEL_CLASSES],
++    )
++    _scalar(
++        output,
++        "plic_model_loaded",
++        "Loaded model class, one-hot; raw model identifiers are never exported.",
++        "gauge",
++        [({"model_class": value}, int(snapshot["loaded_model"] == value)) for value in MODEL_CLASSES],
++    )
++    _scalar(
++        output,
++        "plic_inference_backend_info",
++        "Current inference backend, one-hot by fixed backend.",
++        "gauge",
++        [({"backend": value}, int(snapshot["backend"] == value)) for value in BACKENDS],
++    )
++    _scalar(
++        output,
++        "plic_request_state",
++        "Current request state, one-hot by fixed state.",
++        "gauge",
++        [
++            ({"request_state": value}, int(snapshot["request_state"] == value))
++            for value in REQUEST_STATES
++        ],
++    )
++    availability_names = {
++        "backend": "plic_platform_backend_available",
++        "memory_pressure": "plic_platform_pressure_available",
++        "swap_bytes": "plic_platform_swap_available",
++        "tree_rss_bytes": "plic_platform_tree_rss_available",
++    }
++    for metric in PLATFORM_METRICS:
++        _scalar(
++            output,
++            availability_names[metric],
++            f"Whether optional {metric} telemetry is available in the latest event.",
++            "gauge",
++            [({}, int(snapshot["platform_available"][metric]))],
++        )
++
++    _histogram(
++        output,
++        "plic_request_ttft_milliseconds",
++        "First-token latency in milliseconds for terminal request events.",
++        snapshot["histograms"]["ttft"],
++    )
++    _histogram(
++        output,
++        "plic_request_total_milliseconds",
++        "Total request latency in milliseconds for terminal request events.",
++        snapshot["histograms"]["total"],
++    )
++
++    _scalar(
++        output,
++        "plic_tool_events_total",
++        "Observed tool outcomes derived from cumulative telemetry counters.",
++        "counter",
++        [
++            ({"tool_result": value}, snapshot["tool_results"][value])
++            for value in TOOL_RESULTS
++        ],
++    )
++    _scalar(
++        output,
++        "plic_tool_errors_total",
++        "Tool errors by bounded error class; raw error text is never exported.",
++        "counter",
++        [({"error_class": value}, snapshot["tool_errors"][value]) for value in ERROR_CLASSES],
++    )
++    for name, help_text, key in (
++        ("plic_request_stop_total", "Requests entering a stop or cancel state.", "stop_total"),
++        ("plic_runtime_restarts_total", "Runtime restarts reported by telemetry.", "restart_total"),
++        ("plic_runtime_hung_total", "Runtime hangs reported by telemetry.", "hung_total"),
++    ):
++        _scalar(output, name, help_text, "counter", [({}, snapshot[key])])
++
++    _scalar(
++        output,
++        "plic_invalid_events_total",
++        "Rejected telemetry events by bounded validation reason.",
++        "counter",
++        [
++            ({"validation_reason": value}, snapshot["invalid_events"][value])
++            for value in INVALID_REASONS
++        ],
++    )
++    return "\n".join(output) + "\n# EOF\n"
+diff --git a/metrics/source/plic_metrics/producer.py b/metrics/source/plic_metrics/producer.py
+new file mode 100644
+index 0000000..8b8a680
+--- /dev/null
++++ b/metrics/source/plic_metrics/producer.py
+@@ -0,0 +1,24 @@
++"""Failure-isolated adapter for optional telemetry calls."""
++
++import logging
++from typing import Any, Protocol
++
++
++class IngestSink(Protocol):
++    def ingest(self, event: Any) -> bool:
++        ...
++
++
++class FailureIsolatedSink:
++    """Keep telemetry failures from escaping into the inference producer."""
++
++    def __init__(self, sink: IngestSink, logger: logging.Logger | None = None) -> None:
++        self._sink = sink
++        self._logger = logger or logging.getLogger(__name__)
++
++    def submit(self, event: Any) -> bool:
++        try:
++            return self._sink.ingest(event)
++        except Exception:
++            self._logger.error("telemetry sink failed: internal_error")
++            return False
+diff --git a/metrics/source/plic_metrics/server.py b/metrics/source/plic_metrics/server.py
+new file mode 100644
+index 0000000..91c231b
+--- /dev/null
++++ b/metrics/source/plic_metrics/server.py
+@@ -0,0 +1,105 @@
++"""Authenticated HTTP exporter bound exclusively to IPv4 loopback."""
++
++from http.server import BaseHTTPRequestHandler, HTTPServer
++import hmac
++import threading
++
++from .openmetrics import render_openmetrics
++
++
++LOOPBACK_ADDRESS = "127.0.0.1"
++
++
++class LoopbackMetricsServer:
++    """Small synchronous server; no host parameter is exposed by design."""
++
++    def __init__(self, aggregator, token: str, port: int = 0) -> None:
++        if not isinstance(token, str) or len(token) < 32 or not token.isascii():
++            raise ValueError("token must be at least 32 ASCII characters")
++        if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
++            raise ValueError("port must be between 0 and 65535")
++        self._aggregator = aggregator
++        self._token = token
++        self._server = _create_server(aggregator, token, port)
++        self._thread: threading.Thread | None = None
++
++    @property
++    def address(self) -> tuple[str, int]:
++        host, port = self._server.server_address[:2]
++        return str(host), int(port)
++
++    @property
++    def token(self) -> str:
++        """The ephemeral token is exposed only to the local parent process."""
++        return self._token
++
++    def start(self) -> None:
++        if self._thread is not None:
++            raise RuntimeError("metrics server already started")
++        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
++        self._thread.start()
++
++    def close(self) -> None:
++        if self._thread is not None:
++            self._server.shutdown()
++            self._thread.join(timeout=2)
++            self._thread = None
++        self._server.server_close()
++
++    def __enter__(self):
++        self.start()
++        return self
++
++    def __exit__(self, exc_type, exc_value, traceback) -> None:
++        self.close()
++
++
++def _create_server(aggregator, token: str, port: int) -> HTTPServer:
++    class Handler(BaseHTTPRequestHandler):
++        protocol_version = "HTTP/1.0"
++
++        def setup(self) -> None:
++            super().setup()
++            self.connection.settimeout(2)
++
++        def do_GET(self) -> None:
++            if self.path != "/metrics":
++                self._respond(404, b"not found\n", "text/plain; charset=utf-8")
++                return
++            authorization = self.headers.get("Authorization", "")
++            expected = f"Bearer {token}"
++            if not hmac.compare_digest(authorization, expected):
++                self._respond(401, b"unauthorized\n", "text/plain; charset=utf-8")
++                return
++            body = render_openmetrics(aggregator.snapshot()).encode("utf-8")
++            self._respond(
++                200,
++                body,
++                "application/openmetrics-text; version=1.0.0; charset=utf-8",
++            )
++
++        def do_POST(self) -> None:
++            self._respond(405, b"method not allowed\n", "text/plain; charset=utf-8")
++
++        def do_PUT(self) -> None:
++            self._respond(405, b"method not allowed\n", "text/plain; charset=utf-8")
++
++        def do_DELETE(self) -> None:
++            self._respond(405, b"method not allowed\n", "text/plain; charset=utf-8")
++
++        def _respond(self, status: int, body: bytes, content_type: str) -> None:
++            self.send_response(status)
++            self.send_header("Content-Type", content_type)
++            self.send_header("Content-Length", str(len(body)))
++            self.send_header("Cache-Control", "no-store")
++            self.send_header("Connection", "close")
++            self.end_headers()
++            self.wfile.write(body)
++            self.close_connection = True
++
++        def log_message(self, format_string: str, *args) -> None:
++            return
++
++    server = HTTPServer((LOOPBACK_ADDRESS, port), Handler)
++    server.timeout = 1
++    return server
+diff --git a/metrics/tests/__init__.py b/metrics/tests/__init__.py
+new file mode 100644
+index 0000000..4a4cbd6
+--- /dev/null
++++ b/metrics/tests/__init__.py
+@@ -0,0 +1 @@
++"""Tests for the isolated Plic metrics exporter."""
+diff --git a/metrics/tests/support.py b/metrics/tests/support.py
+new file mode 100644
+index 0000000..93950db
+--- /dev/null
++++ b/metrics/tests/support.py
+@@ -0,0 +1,42 @@
++import sys
++from pathlib import Path
++
++
++SOURCE = Path(__file__).resolve().parents[1] / "source"
++sys.path.insert(0, str(SOURCE))
++
++
++def valid_event(**overrides):
++    event = {
++        "timestamp": "2026-12-07T10:00:00Z",
++        "process": {
++            "rssBytes": 104857600,
++            "cpuPercent": 12.5,
++            "treeRssBytes": 125829120,
++            "swapBytes": 0,
++            "memoryPressure": "normal",
++        },
++        "model": {
++            "id": "mock-model-4B",
++            "loaded": True,
++            "backend": "cpu",
++            "contextTokens": 256,
++        },
++        "request": {
++            "state": "completed",
++            "queueDepth": 0,
++            "ttftMs": 180,
++            "totalMs": 1200,
++            "tokensGenerated": 24,
++            "toolSuccessCount": 1,
++            "toolErrorCount": 0,
++            "restartCount": 0,
++            "hungCount": 0,
++        },
++    }
++    for section, values in overrides.items():
++        if section == "timestamp":
++            event[section] = values["timestamp"]
++        else:
++            event[section].update(values)
++    return event
+diff --git a/metrics/tests/test_aggregator.py b/metrics/tests/test_aggregator.py
+new file mode 100644
+index 0000000..8971d9f
+--- /dev/null
++++ b/metrics/tests/test_aggregator.py
+@@ -0,0 +1,220 @@
++import re
++import unittest
++
++from .support import valid_event
++from plic_metrics.aggregator import (
++    BACKENDS,
++    ERROR_CLASSES,
++    INVALID_REASONS,
++    MODEL_CLASSES,
++    PLATFORM_METRICS,
++    PRESSURES,
++    REQUEST_STATES,
++    SERIES_BUDGET,
++    TOOL_RESULTS,
++    TelemetryAggregator,
++)
++from plic_metrics.openmetrics import render_openmetrics
++
++class AggregatorTests(unittest.TestCase):
++    def test_empty_aggregator_does_not_invent_model_or_request_state(self):
++        exposition = render_openmetrics(TelemetryAggregator().snapshot())
++        self.assertIn('plic_model_selected{model_class="unknown"} 0', exposition)
++        self.assertIn('plic_request_state{request_state="idle"} 0', exposition)
++        self.assertNotIn("plic_process_rss_bytes ", exposition)
++
++    def test_valid_event_aggregates_fields_without_retaining_model_id(self):
++        aggregator = TelemetryAggregator()
++        event = valid_event()
++
++        self.assertTrue(aggregator.ingest(event))
++        snapshot = aggregator.snapshot()
++
++        self.assertEqual(snapshot["gauges"]["process_rss_bytes"], 104857600)
++        self.assertEqual(snapshot["gauges"]["tokens_per_second"], 20.0)
++        self.assertEqual(snapshot["selected_model"], "4B")
++        self.assertEqual(snapshot["loaded_model"], "4B")
++        self.assertEqual(snapshot["histograms"]["ttft"]["count"], 1)
++        self.assertEqual(snapshot["histograms"]["total"]["sum"], 1200)
++        exposition = render_openmetrics(snapshot)
++        self.assertIn('plic_request_ttft_milliseconds_bucket{le="100"} 0', exposition)
++        self.assertIn('plic_request_ttft_milliseconds_bucket{le="250"} 1', exposition)
++        self.assertEqual(snapshot["tool_results"], {"success": 1, "error": 0})
++        self.assertNotIn("mock-model-4B", repr(snapshot))
++
++    def test_unknown_properties_and_values_are_rejected_and_counted(self):
++        aggregator = TelemetryAggregator()
++        extra_field = valid_event()
++        extra_field["privateChatText"] = "fixture-only private text"
++        unknown_backend = valid_event()
++        unknown_backend["model"]["backend"] = "future-accelerator"
++        negative_memory = valid_event()
++        negative_memory["process"]["rssBytes"] = -1
++
++        self.assertFalse(aggregator.ingest(extra_field))
++        self.assertFalse(aggregator.ingest(unknown_backend))
++        self.assertFalse(aggregator.ingest(negative_memory))
++        snapshot = aggregator.snapshot()
++        self.assertEqual(snapshot["invalid_events"]["unknown"], 2)
++        self.assertEqual(snapshot["invalid_events"]["out_of_range"], 1)
++        exposition = render_openmetrics(snapshot)
++        self.assertNotIn("privateChatText", exposition)
++        self.assertNotIn("fixture-only private text", exposition)
++        self.assertNotIn("future-accelerator", exposition)
++
++    def test_missing_fields_and_invalid_types_have_bounded_reasons(self):
++        aggregator = TelemetryAggregator()
++        self.assertFalse(aggregator.ingest({"timestamp": "2026-12-07T10:00:00Z"}))
++        invalid = valid_event()
++        invalid["process"]["cpuPercent"] = True
++        self.assertFalse(aggregator.ingest(invalid))
++        invalid_timestamp = valid_event()
++        invalid_timestamp["timestamp"] = "not-a-timestamp"
++        self.assertFalse(aggregator.ingest(invalid_timestamp))
++
++        counts = aggregator.snapshot()["invalid_events"]
++        self.assertEqual(counts["missing_field"], 1)
++        self.assertEqual(counts["invalid_type"], 1)
++        self.assertEqual(counts["malformed"], 1)
++        self.assertEqual(set(counts), set(INVALID_REASONS))
++        exposition = render_openmetrics(aggregator.snapshot())
++        self.assertIn('plic_invalid_events_total{validation_reason="missing_field"} 1', exposition)
++
++    def test_numeric_fields_have_explicit_resource_bounds(self):
++        aggregator = TelemetryAggregator()
++        oversized_integer = valid_event()
++        oversized_integer["process"]["rssBytes"] = 10**100
++        oversized_float = valid_event()
++        oversized_float["process"]["cpuPercent"] = 1e100
++
++        self.assertFalse(aggregator.ingest(oversized_integer))
++        self.assertFalse(aggregator.ingest(oversized_float))
++        self.assertEqual(aggregator.snapshot()["invalid_events"]["out_of_range"], 2)
++
++    def test_optional_platform_fields_are_unknown_not_zero(self):
++        aggregator = TelemetryAggregator()
++        event = valid_event()
++        del event["process"]["swapBytes"]
++        del event["process"]["treeRssBytes"]
++        del event["process"]["memoryPressure"]
++        del event["model"]["backend"]
++
++        self.assertTrue(aggregator.ingest(event))
++        snapshot = aggregator.snapshot()
++        self.assertIsNone(snapshot["gauges"]["process_swap_bytes"])
++        self.assertIsNone(snapshot["gauges"]["process_tree_rss_bytes"])
++        self.assertEqual(snapshot["pressure"], "unknown")
++        self.assertEqual(snapshot["backend"], "unknown")
++        self.assertEqual(
++            snapshot["platform_available"],
++            {
++                "backend": False,
++                "memory_pressure": False,
++                "swap_bytes": False,
++                "tree_rss_bytes": False,
++            },
++        )
++        exposition = render_openmetrics(snapshot)
++        self.assertNotIn("plic_process_swap_bytes ", exposition)
++        self.assertIn("plic_platform_swap_available 0", exposition)
++        self.assertIn('plic_memory_pressure{pressure="unknown"} 1', exposition)
++        self.assertIn('plic_inference_backend_info{backend="unknown"} 1', exposition)
++
++    def test_selected_but_unloaded_model_is_not_reported_as_loaded(self):
++        aggregator = TelemetryAggregator()
++        aggregator.ingest(valid_event(model={"id": "test-9B", "loaded": False}))
++        snapshot = aggregator.snapshot()
++        exposition = render_openmetrics(snapshot)
++
++        self.assertEqual(snapshot["selected_model"], "9B")
++        self.assertIsNone(snapshot["loaded_model"])
++        self.assertIn('plic_model_selected{model_class="9B"} 1', exposition)
++        self.assertIn('plic_model_loaded{model_class="9B"} 0', exposition)
++        self.assertIn('plic_request_state{request_state="completed"} 1', exposition)
++
++    def test_stop_and_tool_counters_use_transitions_and_deltas(self):
++        aggregator = TelemetryAggregator()
++        for state, errors, error_code in (
++            ("running", 0, None),
++            ("stopping", 1, "timeout"),
++            ("cancelled", 1, "timeout"),
++            ("queued", 1, "timeout"),
++            ("stopping", 2, "backend_unavailable"),
++        ):
++            request = {
++                "state": state,
++                "toolErrorCount": errors,
++                "toolSuccessCount": 3,
++            }
++            if error_code is not None:
++                request["errorCode"] = error_code
++            self.assertTrue(aggregator.ingest(valid_event(request=request)))
++
++        snapshot = aggregator.snapshot()
++        self.assertEqual(snapshot["stop_total"], 2)
++        self.assertEqual(snapshot["tool_results"], {"success": 3, "error": 2})
++        self.assertEqual(snapshot["tool_errors"]["timeout"], 1)
++        self.assertEqual(snapshot["tool_errors"]["backend_unavailable"], 1)
++        self.assertEqual(snapshot["tool_errors"]["other"], 0)
++
++    def test_error_text_is_not_classified_by_substring(self):
++        aggregator = TelemetryAggregator()
++        aggregator.ingest(
++            valid_event(
++                request={
++                    "state": "failed",
++                    "toolErrorCount": 1,
++                    "errorCode": "timeout secret prompt from user",
++                }
++            )
++        )
++        snapshot = aggregator.snapshot()
++        exposition = render_openmetrics(snapshot)
++        self.assertEqual(snapshot["tool_errors"]["other"], 1)
++        self.assertNotIn("secret prompt", exposition)
++        self.assertNotIn("timeout secret", exposition)
++
++    def test_clock_jump_does_not_change_bounded_lifetime_aggregation(self):
++        aggregator = TelemetryAggregator()
++        first = valid_event()
++        second = valid_event()
++        second["timestamp"] = "2001-01-01T00:00:00-11:00"
++        aggregator.ingest(first)
++        aggregator.ingest(second)
++        self.assertEqual(aggregator.snapshot()["histograms"]["total"]["count"], 2)
++
++    def test_rendered_series_budget_is_exact_and_labels_are_fixed(self):
++        aggregator = TelemetryAggregator()
++        aggregator.ingest(valid_event())
++        lines = render_openmetrics(aggregator.snapshot()).splitlines()
++        series = [line for line in lines if line and not line.startswith("#")]
++
++        self.assertEqual(len(series), SERIES_BUDGET)
++        self.assertEqual(SERIES_BUDGET, 80)
++        label_names = set(
++            re.findall(r"\{([a-z_]+)=", "\n".join(series))
++        )
++        self.assertLessEqual(
++            label_names,
++            {
++                "model_class",
++                "backend",
++                "request_state",
++                "pressure",
++                "tool_result",
++                "error_class",
++                "validation_reason",
++                "le",
++            },
++        )
++        self.assertEqual(MODEL_CLASSES, ("4B", "9B", "other", "unknown"))
++        self.assertEqual(len(BACKENDS), 8)
++        self.assertEqual(len(PRESSURES), 4)
++        self.assertEqual(len(REQUEST_STATES), 7)
++        self.assertEqual(len(TOOL_RESULTS), 2)
++        self.assertEqual(len(ERROR_CLASSES), 6)
++        self.assertEqual(len(PLATFORM_METRICS), 4)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/metrics/tests/test_assets.py b/metrics/tests/test_assets.py
+new file mode 100644
+index 0000000..4a4307b
+--- /dev/null
++++ b/metrics/tests/test_assets.py
+@@ -0,0 +1,53 @@
++import json
++from pathlib import Path
++import sys
++import unittest
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "source"))
++
++from plic_metrics.aggregator import TelemetryAggregator
++from plic_metrics.openmetrics import render_openmetrics
++
++
++class HandoffAssetTests(unittest.TestCase):
++    def test_dashboard_is_valid_json_with_required_panels(self):
++        dashboard_path = Path(__file__).resolve().parents[1] / "dashboard.json"
++        with dashboard_path.open(encoding="utf-8") as dashboard_file:
++            dashboard = json.load(dashboard_file)
++
++        self.assertEqual(dashboard["title"], "Plic Local Observability")
++        titles = {panel["title"] for panel in dashboard["panels"]}
++        self.assertTrue(
++            {
++                "Resident memory",
++                "Process CPU",
++                "Request queue depth",
++                "Request latency p95",
++                "Generation throughput",
++                "Tool errors",
++                "Runtime restarts and hangs",
++            }.issubset(titles)
++        )
++
++    def test_openmetrics_sample_matches_synthetic_fixture(self):
++        metrics_root = Path(__file__).resolve().parents[1]
++        with (metrics_root / "fixtures" / "valid_event.json").open(
++            encoding="utf-8"
++        ) as event_file:
++            event = json.load(event_file)
++        aggregator = TelemetryAggregator()
++        self.assertTrue(aggregator.ingest(event))
++
++        expected = render_openmetrics(aggregator.snapshot())
++        actual = (metrics_root / "samples" / "metrics.openmetrics").read_text(
++            encoding="utf-8"
++        )
++        self.assertEqual(actual, expected)
++        self.assertEqual(
++            len([line for line in actual.splitlines() if line and not line.startswith("#")]),
++            80,
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/metrics/tests/test_server.py b/metrics/tests/test_server.py
+new file mode 100644
+index 0000000..e1ab93b
+--- /dev/null
++++ b/metrics/tests/test_server.py
+@@ -0,0 +1,81 @@
++import logging
++from urllib.error import HTTPError
++from urllib.request import Request, urlopen
++import unittest
++
++from .support import valid_event
++from plic_metrics.aggregator import TelemetryAggregator
++from plic_metrics.producer import FailureIsolatedSink
++from plic_metrics.server import LOOPBACK_ADDRESS, LoopbackMetricsServer
++
++class ServerTests(unittest.TestCase):
++    def setUp(self):
++        self.aggregator = TelemetryAggregator()
++        self.aggregator.ingest(valid_event())
++        self.server = LoopbackMetricsServer(self.aggregator, "t" * 48)
++        self.server.start()
++        self.url = f"http://{self.server.address[0]}:{self.server.address[1]}"
++
++    def tearDown(self):
++        self.server.close()
++
++    def test_server_binds_loopback_and_requires_bearer_token(self):
++        self.assertEqual(self.server.address[0], LOOPBACK_ADDRESS)
++        with self.assertRaises(HTTPError) as denied:
++            urlopen(f"{self.url}/metrics", timeout=2)
++        self.assertEqual(denied.exception.code, 401)
++        denied.exception.close()
++
++        request = Request(
++            f"{self.url}/metrics",
++            headers={"Authorization": f"Bearer {self.server.token}"},
++        )
++        with urlopen(request, timeout=2) as response:
++            self.assertEqual(response.status, 200)
++            self.assertIn("application/openmetrics-text", response.headers["Content-Type"])
++            body = response.read().decode("utf-8")
++        self.assertTrue(body.endswith("# EOF\n"))
++        self.assertIn("plic_process_rss_bytes 104857600", body)
++
++    def test_unknown_path_and_write_methods_are_rejected(self):
++        request = Request(
++            f"{self.url}/other",
++            headers={"Authorization": f"Bearer {self.server.token}"},
++        )
++        with self.assertRaises(HTTPError) as missing:
++            urlopen(request, timeout=2)
++        self.assertEqual(missing.exception.code, 404)
++        missing.exception.close()
++
++        request = Request(f"{self.url}/metrics", data=b"{}", method="POST")
++        with self.assertRaises(HTTPError) as denied:
++            urlopen(request, timeout=2)
++        self.assertEqual(denied.exception.code, 405)
++        denied.exception.close()
++
++    def test_server_rejects_weak_token_and_non_loopback_port_input(self):
++        with self.assertRaises(ValueError):
++            LoopbackMetricsServer(self.aggregator, "short")
++        with self.assertRaises(ValueError):
++            LoopbackMetricsServer(self.aggregator, "x" * 48, port=-1)
++
++
++class FailureIsolationTests(unittest.TestCase):
++    def test_telemetry_exception_does_not_escape_to_producer(self):
++        class BrokenSink:
++            def ingest(self, event):
++                raise RuntimeError("event contains private text")
++
++        logger = logging.getLogger("plic_metrics.test_failure_isolation")
++        with self.assertLogs(logger, level="ERROR") as captured:
++            accepted = FailureIsolatedSink(BrokenSink(), logger).submit(
++                {"privateChatText": "secret"}
++            )
++        self.assertFalse(accepted)
++        output = "\n".join(captured.output)
++        self.assertIn("internal_error", output)
++        self.assertNotIn("private", output)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/metrics/tests/test_stress.py b/metrics/tests/test_stress.py
+new file mode 100644
+index 0000000..59c00c9
+--- /dev/null
++++ b/metrics/tests/test_stress.py
+@@ -0,0 +1,90 @@
++import gc
++from datetime import datetime, timedelta, timezone
++import tracemalloc
++import unittest
++
++from .support import valid_event
++from plic_metrics.aggregator import SERIES_BUDGET, TelemetryAggregator
++from plic_metrics.openmetrics import render_openmetrics
++
++EVENTS = 100_000
++CURRENT_MEMORY_BUDGET = 64 * 1024
++PEAK_MEMORY_BUDGET = 256 * 1024
++
++
++class BoundedStressTests(unittest.TestCase):
++    def test_accelerated_24_hour_replay_needs_no_sleep_or_retention(self):
++        aggregator = TelemetryAggregator()
++        start = datetime(2026, 12, 7, tzinfo=timezone.utc)
++
++        for hour in range(24):
++            event = valid_event()
++            event["timestamp"] = (start + timedelta(hours=hour)).isoformat().replace(
++                "+00:00", "Z"
++            )
++            self.assertTrue(aggregator.ingest(event))
++
++        snapshot = aggregator.snapshot()
++        self.assertEqual(snapshot["histograms"]["total"]["count"], 24)
++        self.assertEqual(snapshot["tool_results"]["success"], 1)
++
++    def test_100k_events_keep_series_and_memory_bounded(self):
++        aggregator = TelemetryAggregator()
++        gc.collect()
++        tracemalloc.start()
++        try:
++            baseline_current, _ = tracemalloc.get_traced_memory()
++            for index in range(EVENTS):
++                event = valid_event(
++                    timestamp={
++                        "timestamp": (
++                            "2026-12-07T10:00:00Z"
++                            if index % 2 == 0
++                            else "2001-01-01T00:00:00-11:00"
++                        )
++                    },
++                    model={"id": f"synthetic-{index}-9B"},
++                    request={
++                        "state": "completed",
++                        "ttftMs": index % 70000,
++                        "totalMs": (index % 70000) + 1,
++                        "tokensGenerated": index % 1000,
++                        "toolSuccessCount": index,
++                        "toolErrorCount": index,
++                        "errorCode": f"fixture-private-{index}",
++                        "restartCount": index // 10000,
++                        "hungCount": index // 20000,
++                    },
++                )
++                self.assertTrue(aggregator.ingest(event))
++            del event
++            gc.collect()
++            current, peak = tracemalloc.get_traced_memory()
++            snapshot = aggregator.snapshot()
++        finally:
++            tracemalloc.stop()
++
++        self.assertEqual(snapshot["histograms"]["total"]["count"], EVENTS)
++        self.assertEqual(snapshot["tool_results"]["success"], EVENTS - 1)
++        self.assertEqual(snapshot["tool_results"]["error"], EVENTS - 1)
++        self.assertEqual(snapshot["restart_total"], 9)
++        self.assertEqual(snapshot["hung_total"], 4)
++        self.assertLessEqual(current - baseline_current, CURRENT_MEMORY_BUDGET)
++        self.assertLessEqual(peak - baseline_current, PEAK_MEMORY_BUDGET)
++        print(
++            "MEASUREMENT "
++            f"events={EVENTS} series={SERIES_BUDGET} "
++            f"current_growth_bytes={current - baseline_current} "
++            f"peak_growth_bytes={peak - baseline_current} "
++            f"current_limit_bytes={CURRENT_MEMORY_BUDGET} "
++            f"peak_limit_bytes={PEAK_MEMORY_BUDGET}"
++        )
++        exposition = render_openmetrics(snapshot)
++        series = [line for line in exposition.splitlines() if line and not line.startswith("#")]
++        self.assertEqual(len(series), SERIES_BUDGET)
++        self.assertNotIn("fixture-private", exposition)
++        self.assertNotIn("synthetic-99999", exposition)
++
++
++if __name__ == "__main__":
++    unittest.main()

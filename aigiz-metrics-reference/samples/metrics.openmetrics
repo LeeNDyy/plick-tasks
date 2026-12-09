@@ -1,0 +1,129 @@
+# HELP plic_process_rss_bytes Resident memory of the Plic process in bytes.
+# TYPE plic_process_rss_bytes gauge
+plic_process_rss_bytes 104857600
+# HELP plic_process_cpu_percent CPU utilization of the Plic process in percent.
+# TYPE plic_process_cpu_percent gauge
+plic_process_cpu_percent 12.5
+# HELP plic_process_tree_rss_bytes Resident memory of the Plic process tree in bytes.
+# TYPE plic_process_tree_rss_bytes gauge
+plic_process_tree_rss_bytes 125829120
+# HELP plic_process_swap_bytes Swap memory used by the Plic process in bytes.
+# TYPE plic_process_swap_bytes gauge
+plic_process_swap_bytes 0
+# HELP plic_model_context_tokens Current model context size in tokens.
+# TYPE plic_model_context_tokens gauge
+plic_model_context_tokens 256
+# HELP plic_request_queue_depth Current queued request count.
+# TYPE plic_request_queue_depth gauge
+plic_request_queue_depth 0
+# HELP plic_generation_tokens_per_second Current generation throughput in tokens per second.
+# TYPE plic_generation_tokens_per_second gauge
+plic_generation_tokens_per_second 20
+# HELP plic_memory_pressure Current memory pressure state, one-hot by fixed state.
+# TYPE plic_memory_pressure gauge
+plic_memory_pressure{pressure="unknown"} 0
+plic_memory_pressure{pressure="normal"} 1
+plic_memory_pressure{pressure="warning"} 0
+plic_memory_pressure{pressure="critical"} 0
+# HELP plic_model_selected Selected model class, one-hot; raw model identifiers are never exported.
+# TYPE plic_model_selected gauge
+plic_model_selected{model_class="4B"} 1
+plic_model_selected{model_class="9B"} 0
+plic_model_selected{model_class="other"} 0
+plic_model_selected{model_class="unknown"} 0
+# HELP plic_model_loaded Loaded model class, one-hot; raw model identifiers are never exported.
+# TYPE plic_model_loaded gauge
+plic_model_loaded{model_class="4B"} 1
+plic_model_loaded{model_class="9B"} 0
+plic_model_loaded{model_class="other"} 0
+plic_model_loaded{model_class="unknown"} 0
+# HELP plic_inference_backend_info Current inference backend, one-hot by fixed backend.
+# TYPE plic_inference_backend_info gauge
+plic_inference_backend_info{backend="unknown"} 0
+plic_inference_backend_info{backend="cpu"} 1
+plic_inference_backend_info{backend="metal"} 0
+plic_inference_backend_info{backend="cuda"} 0
+plic_inference_backend_info{backend="vulkan"} 0
+plic_inference_backend_info{backend="directml"} 0
+plic_inference_backend_info{backend="rocm"} 0
+plic_inference_backend_info{backend="mixed"} 0
+# HELP plic_request_state Current request state, one-hot by fixed state.
+# TYPE plic_request_state gauge
+plic_request_state{request_state="idle"} 0
+plic_request_state{request_state="queued"} 0
+plic_request_state{request_state="running"} 0
+plic_request_state{request_state="stopping"} 0
+plic_request_state{request_state="completed"} 1
+plic_request_state{request_state="failed"} 0
+plic_request_state{request_state="cancelled"} 0
+# HELP plic_platform_backend_available Whether optional backend telemetry is available in the latest event.
+# TYPE plic_platform_backend_available gauge
+plic_platform_backend_available 1
+# HELP plic_platform_pressure_available Whether optional memory_pressure telemetry is available in the latest event.
+# TYPE plic_platform_pressure_available gauge
+plic_platform_pressure_available 1
+# HELP plic_platform_swap_available Whether optional swap_bytes telemetry is available in the latest event.
+# TYPE plic_platform_swap_available gauge
+plic_platform_swap_available 1
+# HELP plic_platform_tree_rss_available Whether optional tree_rss_bytes telemetry is available in the latest event.
+# TYPE plic_platform_tree_rss_available gauge
+plic_platform_tree_rss_available 1
+# HELP plic_request_ttft_milliseconds First-token latency in milliseconds for terminal request events.
+# TYPE plic_request_ttft_milliseconds histogram
+plic_request_ttft_milliseconds_bucket{le="50"} 0
+plic_request_ttft_milliseconds_bucket{le="100"} 0
+plic_request_ttft_milliseconds_bucket{le="250"} 1
+plic_request_ttft_milliseconds_bucket{le="500"} 1
+plic_request_ttft_milliseconds_bucket{le="1000"} 1
+plic_request_ttft_milliseconds_bucket{le="2500"} 1
+plic_request_ttft_milliseconds_bucket{le="5000"} 1
+plic_request_ttft_milliseconds_bucket{le="10000"} 1
+plic_request_ttft_milliseconds_bucket{le="30000"} 1
+plic_request_ttft_milliseconds_bucket{le="60000"} 1
+plic_request_ttft_milliseconds_bucket{le="+Inf"} 1
+plic_request_ttft_milliseconds_count 1
+plic_request_ttft_milliseconds_sum 180
+# HELP plic_request_total_milliseconds Total request latency in milliseconds for terminal request events.
+# TYPE plic_request_total_milliseconds histogram
+plic_request_total_milliseconds_bucket{le="50"} 0
+plic_request_total_milliseconds_bucket{le="100"} 0
+plic_request_total_milliseconds_bucket{le="250"} 0
+plic_request_total_milliseconds_bucket{le="500"} 0
+plic_request_total_milliseconds_bucket{le="1000"} 0
+plic_request_total_milliseconds_bucket{le="2500"} 1
+plic_request_total_milliseconds_bucket{le="5000"} 1
+plic_request_total_milliseconds_bucket{le="10000"} 1
+plic_request_total_milliseconds_bucket{le="30000"} 1
+plic_request_total_milliseconds_bucket{le="60000"} 1
+plic_request_total_milliseconds_bucket{le="+Inf"} 1
+plic_request_total_milliseconds_count 1
+plic_request_total_milliseconds_sum 1200
+# HELP plic_tool_events_total Observed tool outcomes derived from cumulative telemetry counters.
+# TYPE plic_tool_events_total counter
+plic_tool_events_total{tool_result="success"} 1
+plic_tool_events_total{tool_result="error"} 0
+# HELP plic_tool_errors_total Tool errors by bounded error class; raw error text is never exported.
+# TYPE plic_tool_errors_total counter
+plic_tool_errors_total{error_class="timeout"} 0
+plic_tool_errors_total{error_class="backend_unavailable"} 0
+plic_tool_errors_total{error_class="tool_failed"} 0
+plic_tool_errors_total{error_class="cancelled"} 0
+plic_tool_errors_total{error_class="malformed"} 0
+plic_tool_errors_total{error_class="other"} 0
+# HELP plic_request_stop_total Requests entering a stop or cancel state.
+# TYPE plic_request_stop_total counter
+plic_request_stop_total 0
+# HELP plic_runtime_restarts_total Runtime restarts reported by telemetry.
+# TYPE plic_runtime_restarts_total counter
+plic_runtime_restarts_total 0
+# HELP plic_runtime_hung_total Runtime hangs reported by telemetry.
+# TYPE plic_runtime_hung_total counter
+plic_runtime_hung_total 0
+# HELP plic_invalid_events_total Rejected telemetry events by bounded validation reason.
+# TYPE plic_invalid_events_total counter
+plic_invalid_events_total{validation_reason="malformed"} 0
+plic_invalid_events_total{validation_reason="unknown"} 0
+plic_invalid_events_total{validation_reason="missing_field"} 0
+plic_invalid_events_total{validation_reason="invalid_type"} 0
+plic_invalid_events_total{validation_reason="out_of_range"} 0
+# EOF

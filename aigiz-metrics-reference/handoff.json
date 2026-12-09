@@ -1,0 +1,189 @@
+{
+    "author":  "Айгиз Хафизов",
+    "task":  "Локальная observability runtime Плика",
+    "date":  "2026-12-08",
+    "environment":  {
+                        "os":  "Windows 11 Pro",
+                        "os_version":  "10.0.26300",
+                        "architecture":  "x64",
+                        "cpu":  "Intel Core i5-11400H, 6 cores / 12 threads",
+                        "ram_gb":  15.7,
+                        "gpu":  [
+                                    "Intel UHD Graphics",
+                                    "NVIDIA GeForce GTX 1650"
+                                ]
+                    },
+    "code_pack_sha256":  "7717dcdde52178cfdc3bd874dedd22f36e1ff911729e982327d5a83f5f3cbbb0",
+    "final_git_commit":  "7b4474bb0565d78ccca27e5c1cdee3addc77aa32",
+    "baseline_git_commit":  "d6b79cf",
+    "runtime":  {
+                    "python":  "3.14.7",
+                    "supported_range":  "3.10-3.12",
+                    "supported_range_tested":  false,
+                    "git":  "2.56.0.windows.1",
+                    "powershell":  "5.1.26100.9818"
+                },
+    "dependencies":  {
+                         "external_python_packages":  [
+
+                                                      ],
+                         "note":  "Python standard library only; no dependency lockfile or external dependency hashes apply."
+                     },
+    "commands":  [
+                     "Baseline: python3 -m unittest discover -v (2 tests)",
+                     "Final: python -m unittest discover -v (21 tests)",
+                     "Mock CLI: PYTHONPATH=source; python -m plic_metrics",
+                     "Native runtime: supplied Plic 0.99.0-rc1, local 4B inference through bundled loopback engine; see evidence/logs/native-runtime-check.txt"
+                 ],
+    "changed_files":  [
+                          "00_START_HERE_RU.md",
+                          "01_PROBLEM_AND_BASELINE_RU.md",
+                          "02_ARCHITECTURE_RU.md",
+                          "03_BUILD_AND_RUN_RU.md",
+                          "04_TEST_PLAN_RU.md",
+                          "05_RESULTS_RU.md",
+                          "06_SECURITY_AND_PRIVACY_RU.md",
+                          "07_LIMITATIONS_RU.md",
+                          "AGENT_NOTES.md",
+                          "INTEGRATION_RECEIPTS.md",
+                          "METRIC_CATALOG.md",
+                          "README_RU.md",
+                          "REPORT_RU.md",
+                          "SUMMARY_API.md",
+                          "THIRD_PARTY.md",
+                          "THREAT_MODEL.md",
+                          "__init__.py",
+                          "dashboard.json",
+                          "evidence/logs/baseline.txt",
+                          "evidence/logs/cli-smoke.txt",
+                          "evidence/logs/final-tests.txt",
+                          "evidence/logs/package-tests.txt",
+                          "evidence/logs/preflight.txt",
+                          "evidence/measurements/cardinality-memory.txt",
+                          "expected/metrics.openmetrics",
+                          "fixtures/malformed_event.json",
+                          "fixtures/valid_event.json",
+                          "licenses/NOTICE.txt",
+                          "samples/metrics.openmetrics",
+                          "source/plic_metrics/__init__.py",
+                          "source/plic_metrics/__main__.py",
+                          "source/plic_metrics/aggregator.py",
+                          "source/plic_metrics/openmetrics.py",
+                          "source/plic_metrics/producer.py",
+                          "source/plic_metrics/server.py",
+                          "tests/__init__.py",
+                          "tests/support.py",
+                          "tests/test_aggregator.py",
+                          "tests/test_assets.py",
+                          "tests/test_server.py",
+                          "tests/test_stress.py",
+                          "evidence/logs/native-runtime-check.txt",
+                          "05_RESULTS_RU.md",
+                          "07_LIMITATIONS_RU.md",
+                          "REPORT_RU.md",
+                          "README_RU.md",
+                          "INTEGRATION_RECEIPTS.md",
+                          "DAY1_BASELINE_AND_METRIC_BUDGET_RU.md"
+                      ],
+    "measurements":  {
+                         "events":  100000,
+                         "maximum_series":  80,
+                         "observed":  "MEASUREMENT events=100000 series=80 current_growth_bytes=7220 peak_growth_bytes=11493 current_limit_bytes=65536 peak_limit_bytes=262144",
+                         "current_memory_limit_bytes":  65536,
+                         "peak_memory_limit_bytes":  262144,
+                         "native_runtime":  {
+                                                "model_class":  "4B",
+                                                "ttft_ms":  1169.98,
+                                                "total_wall_ms":  2333.61,
+                                                "generated_tokens":  22,
+                                                "generation_tokens_per_second":  18.16,
+                                                "process_tree_rss_after_bytes":  3456040960,
+                                                "process_tree_cpu_percent":  48.49
+                                            }
+                     },
+    "status":  {
+                   "pass":  [
+                                "21 unit/integration tests on CPython 3.14.7",
+                                "100,000 synthetic events within 80-series and memory limits",
+                                "Loopback-only authenticated exporter and CLI smoke test",
+                                "Malformed/unknown cases, 24-hour accelerated replay, and failure isolation",
+                                "21 tests passed from the self-contained handoff root",
+                                "Native local 4B inference completed on supplied Plic 0.99.0-rc1 bundled runtime",
+                                "Day 1 baseline and bounded metric budget documented with retention and source"
+                            ],
+                   "fail":  [
+
+                            ],
+                   "not_evaluated":  [
+                                         "Plic r8-specific telemetry integration",
+                                         "Protected Plic UI chat-to-exporter hook",
+                                         "9B model inference",
+                                         "CPython 3.10-3.12 validation",
+                                         "Grafana UI import/render",
+                                         "Platform-specific swap/pressure/GPU adapters",
+                                         "Full native stdout/stderr and screenshots for the required r8 states"
+                                     ]
+               },
+    "limitations":  [
+                        "The 4B inference smoke test used the supplied Plic 0.99.0-rc1 bundled loopback engine; automatic exporter wiring and the protected UI chat path remain untested.",
+                        "Plic r8 was not supplied; the tested binary is 0.99.0-rc1.",
+                        "The 9B model tag is present but no 9B inference was run.",
+                        "CPython 3.14.7 is outside the task-tested 3.10-3.12 range.",
+                        "Grafana dashboard JSON was not imported into Grafana.",
+                        "Schema v1 has no request ID; repeated terminal snapshots cannot be deduplicated.",
+                        "The native-runtime evidence is a summary only; raw stdout/stderr and screenshots were not captured, and Plic r8 was not tested."
+                    ],
+    "privacy_confirmation":  "No existing chats, documents, user telemetry, secrets, model weights, Plic source, or license files are included. Synthetic prompt and response text were not retained.",
+    "ai_tools":  [
+                     "Copilot SDK in VS Code"
+                 ],
+    "package_validation":  {
+                               "status":  "pass",
+                               "command":  "python -m unittest discover -v",
+                               "test_count":  21,
+                               "log":  "evidence/logs/package-tests.txt",
+                               "measurement":  "MEASUREMENT events=100000 series=80 current_growth_bytes=3070 peak_growth_bytes=7393 current_limit_bytes=65536 peak_limit_bytes=262144"
+                           },
+    "native_runtime_validation":  {
+                                      "status":  "pass",
+                                      "application_version":  "0.99.0-rc1",
+                                      "architecture":  "Windows x64",
+                                      "model":  "plic-agent:4b-q4",
+                                      "model_class":  "4B",
+                                      "model_tags":  [
+                                                         "plic-agent:4b-q4",
+                                                         "plic-agent:9b-q4",
+                                                         "plic-search:latest",
+                                                         "plic-scan:latest"
+                                                     ],
+                                      "request_path":  "Direct request to the bundled local engine on loopback",
+                                      "cold_inference":  {
+                                                             "complete":  true,
+                                                             "prompt_tokens":  18,
+                                                             "generated_tokens":  2,
+                                                             "engine_total_duration_ns":  10893356500,
+                                                             "engine_load_duration_ns":  10129223100,
+                                                             "wall_ms":  10899
+                                                         },
+                                      "warm_streaming":  {
+                                                             "complete":  true,
+                                                             "generated_tokens":  22,
+                                                             "tokens_per_second":  18.16,
+                                                             "ttft_ms":  1169.98,
+                                                             "prompt_tokens":  32,
+                                                             "wall_ms":  2333.61
+                                                         },
+                                      "loaded_model_size_bytes":  3664930401,
+                                      "vram_allocation_bytes":  1838929672,
+                                      "observed_context_tokens":  4096,
+                                      "process_tree":  {
+                                                           "rss_after_bytes":  3456040960,
+                                                           "process_count":  16,
+                                                           "cpu_percent_normalized_12_logical_cpus":  48.49,
+                                                           "rss_before_bytes":  3349753856
+                                                       },
+                                      "ui_chat_path_tested":  false,
+                                      "telemetry_hook_tested":  false,
+                                      "model_9b_inference_tested":  false
+                                  }
+}

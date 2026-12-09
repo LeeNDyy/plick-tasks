@@ -1,0 +1,34 @@
+Native runtime smoke test
+Date: 2026-12-08
+Application: supplied Plic 0.99.0-rc1, protected Windows x64 package
+Runtime: bundled Oblik/Ollama-compatible engine, accessed on loopback only
+
+Inventory:
+- The engine returned local tags for plic-agent:4b-q4 and plic-agent:9b-q4,
+  plus the packaged search and scan models.
+- Plic config selected plic-agent:4b-q4.
+- The engine reported plic-agent:4b-q4 loaded after inference.
+- 9B was present but was not run.
+
+Cold 4B inference:
+- HTTP chat request completed with a non-empty response.
+- Wall time: 10,899 ms.
+- Engine total duration: 10,893.4 ms; load duration: 10,129.2 ms.
+- Prompt/evaluation counts: 18 / 2 tokens.
+
+Warm streaming 4B inference:
+- First content chunk (TTFT): 1,169.98 ms.
+- Total wall time: 2,333.61 ms.
+- Prompt/evaluation counts: 32 / 22 tokens.
+- Generation throughput from engine counters: 18.16 tokens/s.
+- Loaded model size: 3,664,930,401 bytes; VRAM allocation: 1,838,929,672 bytes.
+- Engine-reported context length for the direct API request: 4,096 tokens.
+- Plic process-tree working set: 3,349,753,856 bytes before and
+  3,456,040,960 bytes after the request (16 processes).
+- Process-tree CPU during the request: 48.49% normalized across 12 logical CPUs.
+
+The prompts and generated text were synthetic and are not retained here. The
+model request was sent directly to the package's loopback inference endpoint;
+the protected Plic chat-to-telemetry hook was not exercised. This is a native
+local-model smoke test, not evidence that the standalone exporter is already
+wired into Plic. The supplied binary is 0.99.0-rc1, not the separate r8 target.

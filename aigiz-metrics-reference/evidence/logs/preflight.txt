@@ -1,0 +1,37 @@
+﻿SYSTEM
+
+
+Caption        : Майкрософт Windows 11 Pro
+Version        : 10.0.26300
+OSArchitecture : 64-разрядная
+RAM_GB         : 15,7
+
+
+
+
+CPU
+
+
+Name                      : 11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz
+NumberOfCores             : 6
+NumberOfLogicalProcessors : 12
+
+
+
+
+GPU
+
+Name                   
+----                   
+Intel(R) UHD Graphics  
+NVIDIA GeForce GTX 1650
+
+
+
+TOOL VERSIONS
+Python: Python 3.14.7
+
+Git: git version 2.56.0.windows.1
+
+PowerShell: 5.1.26100.9818
+Architecture: X64

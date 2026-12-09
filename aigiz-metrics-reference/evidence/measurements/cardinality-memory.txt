@@ -1,0 +1,1 @@
+MEASUREMENT events=100000 series=80 current_growth_bytes=7220 peak_growth_bytes=11493 current_limit_bytes=65536 peak_limit_bytes=262144
